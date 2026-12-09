@@ -1186,3 +1186,29 @@ button{-webkit-tap-highlight-color:transparent}
   .trade-analysis-actions{flex-direction:column-reverse}
   .trade-analysis-actions>button{width:100%}
 }
+
+
+/* Real market-data loading and failure state */
+.chart-data-state {
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px;
+  text-align: center;
+  color: var(--muted, #8290a5);
+  border: 1px dashed var(--border, rgba(130, 144, 165, .22));
+  border-radius: 16px;
+  background: rgba(120, 140, 170, .035);
+}
+.chart-data-state strong {
+  color: var(--text, inherit);
+  font-size: 14px;
+}
+.chart-data-state span {
+  max-width: 360px;
+  font-size: 12px;
+  line-height: 1.6;
+}
