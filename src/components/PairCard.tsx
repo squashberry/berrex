@@ -36,9 +36,9 @@ export function PairCard({ pair, favorite, onOpen, onToggleFavorite, onAnalyzeTr
       <button className="pair-card-main" onClick={onOpen} aria-label={`Open ${pair.symbol} chart`}>
         <span className="pair-card-price-row">
           <strong>{pair.price.toFixed(pair.symbol === 'USD/JPY' || pair.symbol === 'XAU/USD' ? 2 : 5)}</strong>
-          <span className={positive ? 'positive' : 'negative'}>
+          {pair.marketState === 'closed' ? <span className="muted">Closed</span> : <span className={positive ? 'positive' : 'negative'}>
             {positive ? '+' : ''}{pair.change24h.toFixed(2)}%
-          </span>
+          </span>}
         </span>
         <MarketSparkline points={pair.sparkline} positive={positive} />
       </button>
