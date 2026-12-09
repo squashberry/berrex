@@ -1,7 +1,7 @@
 import type { MarketPair } from '../types';
 
-const AI_ENDPOINT = (import.meta.env.VITE_AI_ENDPOINT as string | undefined)
-  || ((import.meta.env.VITE_MARKET_API_URL as string | undefined)?.replace(/\/$/, '') + '/ai');
+const MARKET_API_URL = (import.meta.env.VITE_MARKET_API_URL as string | undefined)?.replace(/\/$/, '');
+const AI_ENDPOINT = (import.meta.env.VITE_AI_ENDPOINT as string | undefined) || (MARKET_API_URL ? MARKET_API_URL + '/ai' : undefined);
 
 export async function requestAiInsight(pair: MarketPair): Promise<string> {
   if (!AI_ENDPOINT || AI_ENDPOINT === '/ai') {
