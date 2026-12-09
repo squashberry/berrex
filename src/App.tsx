@@ -28,8 +28,8 @@ const PROMOS: Promo[] = [
 ];
 
 const EXNESS_URL = import.meta.env.VITE_EXNESS_REFERRAL_URL || 'https://www.exness.com/';
-const API_ENABLED = Boolean(import.meta.env.VITE_MARKET_API_URL || import.meta.env.VITE_FMP_API_KEY || import.meta.env.VITE_TWELVEDATA_API_KEY);
-type MarketConnectionStatus = 'preview' | 'connecting' | 'live' | 'offline';
+const API_ENABLED = true;
+type MarketConnectionStatus = 'preview' | 'connecting' | 'live' | 'closed' | 'offline';
 
 function formatPrice(pair: MarketPair) {
   return pair.price.toFixed(pair.symbol === 'USD/JPY' || pair.symbol === 'XAU/USD' ? 2 : 5);
@@ -225,12 +225,9 @@ export default function App() {
       if (marketsResult.status === 'fulfilled') {
         setMarkets(marketsResult.value);
         setLastSync(Date.now() / 1000);
-        setMarketStatus(API_ENABLED ? 'live' : 'preview');
-      } else if (API_ENABLED) {
-        setMarketStatus('offline');
+        setMarketStatus(marketsResult.value.some((pair) => pair.marketState === 'open' && !pair.stale) ? 'live' : 'closed');
       } else {
-        setMarkets((current) => simulatedTick(current));
-        setMarketStatus('preview');
+        setMarketStatus('offline');
       }
       if (newsResult.status === 'fulfilled' && newsResult.value.length) setNews(newsResult.value);
       if (calendarResult.status === 'fulfilled' && calendarResult.value.length) setEvents(calendarResult.value);
@@ -242,28 +239,24 @@ export default function App() {
       if (!payload || typeof payload !== 'object') return;
       const row = payload as { symbol?: string; price?: number; bid?: number; ask?: number; change24h?: number; changePercentage?: number; timestamp?: number };
       if (!row.symbol || !Number.isFinite(Number(row.price))) return;
-      setMarketStatus('live');
       const normalized = row.symbol.toUpperCase().replace('/', '');
       setMarkets(current => current.map(pair => {
         if (pair.symbol.replace('/', '').toUpperCase() !== normalized) return pair;
         const price = Number(row.price);
         const change = Number(row.change24h ?? row.changePercentage ?? pair.change24h);
-        return { ...pair, price, bid: Number(row.bid ?? pair.bid ?? price), ask: Number(row.ask ?? pair.ask ?? price), change24h: Number(change.toFixed(2)), timestamp: Number(row.timestamp ?? Date.now() / 1000), sparkline: [...pair.sparkline.slice(1), price] };
+        return { ...pair, price, bid: Number(row.bid ?? pair.bid ?? price), ask: Number(row.ask ?? pair.ask ?? price), change24h: Number(change.toFixed(2)), timestamp: Number(row.timestamp ?? Date.now() / 1000), sparkline: [...pair.sparkline.slice(1), price], marketState: 'open' as const, stale: false };
       }));
       setLastSync(Number(row.timestamp ?? Date.now() / 1000));
+      setMarketStatus('live');
     });
 
     const id = window.setInterval(() => {
-      if (!API_ENABLED) {
-        setMarkets((current) => simulatedTick(current));
-        return;
-      }
       void fetchLiveMarkets(INITIAL_MARKETS)
         .then((fresh) => {
           if (cancelled) return;
           setMarkets(fresh);
           setLastSync(Date.now() / 1000);
-          setMarketStatus('live');
+          setMarketStatus(fresh.some((pair) => pair.marketState === 'open' && !pair.stale) ? 'live' : 'closed');
         })
         .catch(() => setMarketStatus('offline'));
     }, 15000);
@@ -371,8 +364,8 @@ export default function App() {
 
       <GlassPanel className="hero-card">
         <div className="hero-topline">
-          <span className={marketStatus === 'live' ? 'live-pill' : marketStatus === 'offline' ? 'live-pill feed-offline' : 'live-pill'}><span className="live-dot" /> {marketStatus === 'live' ? 'Live market feed' : marketStatus === 'offline' ? 'Market feed offline' : marketStatus === 'connecting' ? 'Connecting to markets…' : 'Preview feed'}</span>
-          <span className="timestamp">{lastSync ? formatAge(lastSync) : marketStatus === 'preview' ? 'Simulated market' : 'Connecting…'}</span>
+          <span className={marketStatus === 'live' ? 'live-pill' : marketStatus === 'offline' ? 'live-pill feed-offline' : 'live-pill'}><span className="live-dot" /> {marketStatus === 'live' ? 'Live market feed' : marketStatus === 'offline' ? 'Market feed offline' : marketStatus === 'closed' ? 'Market closed · last quote' : marketStatus === 'connecting' ? 'Connecting to markets…' : 'Preview feed'}</span>
+          <span className="timestamp">{lastSync ? formatAge(lastSync) : marketStatus === 'preview' ? 'Waiting for real quotes' : 'Connecting…'}</span>
         </div>
         <div className="hero-symbol">
           <div><span className="section-kicker">FOCUS PAIR</span><h2>{selected.symbol}</h2></div>
@@ -380,13 +373,13 @@ export default function App() {
         </div>
         <div className="hero-price-row">
           <strong>{formatPrice(selected)}</strong>
-          <span className={selected.change24h >= 0 ? 'positive' : 'negative'}>{selected.change24h >= 0 ? '+' : ''}{selected.change24h.toFixed(2)}%</span>
+          <span className={selected.change24h >= 0 ? 'positive' : 'negative'}>{selected.marketState === 'closed' ? '—' : `${selected.change24h >= 0 ? '+' : ''}${selected.change24h.toFixed(2)}%`}</span>
         </div>
         <MarketSparkline points={selected.sparkline} positive={selected.change24h >= 0} large />
         <div className="market-stat-strip">
           <div><span>Day high</span><strong>{selected.dayHigh?.toFixed(selected.symbol === 'USD/JPY' || selected.symbol === 'XAU/USD' ? 2 : 5) ?? '—'}</strong></div>
           <div><span>Day low</span><strong>{selected.dayLow?.toFixed(selected.symbol === 'USD/JPY' || selected.symbol === 'XAU/USD' ? 2 : 5) ?? '—'}</strong></div>
-          <div><span>Status</span><strong>Open</strong></div>
+          <div><span>Status</span><strong>{selected.marketState === 'open' && !selected.stale ? 'Open' : selected.marketState === 'closed' ? 'Closed' : 'Checking'}</strong></div>
         </div>
         <div className="hero-actions">
           <button className="primary-button" onClick={() => window.open(EXNESS_URL, '_blank', 'noopener,noreferrer')}>Trade on Exness <Icon name="arrow" size={15} /></button>
@@ -456,7 +449,7 @@ export default function App() {
         {activeTab === 'markets' && renderMarkets()}
         {activeTab === 'news' && renderNews()}
         {activeTab === 'lab' && <MarketLab markets={markets} events={events} news={news} favoriteSymbols={favoriteSymbols} onToggleFavorite={toggleFavorite} onOpenPair={openPair} onRefresh={() => { setLoadingData(true); void fetchLiveMarkets(markets).then(setMarkets).finally(() => setLoadingData(false)); }} />}
-        {activeTab === 'demo' && <DemoTrading markets={markets} enabled={demoEnabled} onOpenPair={openPair} live={marketStatus === 'live'} />}
+        {activeTab === 'demo' && <DemoTrading markets={markets} enabled={demoEnabled} onOpenPair={openPair} live={marketStatus === 'live' && selected.marketState === 'open' && !selected.stale} />}
         {activeTab === 'learn' && <LearnForex onOpenDemo={() => setActiveTab('demo')} />}
         {activeTab === 'profile' && renderProfile()}
       </main>
@@ -473,7 +466,7 @@ export default function App() {
         </div>}
       </div>
 
-      {tradeAnalysisPair && <TradeAnalysisModal key={tradeAnalysisPair.symbol} pair={tradeAnalysisPair} live={marketStatus === 'live'} onClose={() => setTradeAnalysisPair(null)} onOpenPair={() => { const symbol = tradeAnalysisPair.symbol; setTradeAnalysisPair(null); void openPair(symbol); }} />}
+      {tradeAnalysisPair && <TradeAnalysisModal key={tradeAnalysisPair.symbol} pair={tradeAnalysisPair} live={marketStatus === 'live' && tradeAnalysisPair.marketState === 'open' && !tradeAnalysisPair.stale} onClose={() => setTradeAnalysisPair(null)} onOpenPair={() => { const symbol = tradeAnalysisPair.symbol; setTradeAnalysisPair(null); void openPair(symbol); }} />}
 
       {sheetOpen && selected && <MarketTerminal pair={selected} markets={markets} aiText={aiText} aiLoading={aiLoading} onClose={() => setSheetOpen(false)} onAlert={() => { setAlertTarget(formatPrice(selected)); setOverlay('alert'); setSheetOpen(false); }} onTrade={(side) => { window.open(EXNESS_URL + (EXNESS_URL.includes('?') ? '&' : '?') + 'berrex_side=' + side + '&berrex_symbol=' + encodeURIComponent(selected.symbol), '_blank', 'noopener,noreferrer'); }} />}
 
