@@ -37,6 +37,7 @@ function quoteFromBiQuote(tick: any, fallback: MarketPair): MarketPair {
 
 export async function fetchLiveMarkets(fallback: MarketPair[]): Promise<MarketPair[]> {
   const results = await Promise.all(fallback.map(async (pair) => {
+    try {
     const symbol = pair.symbol.replace("/", "").toUpperCase();
     const response = await fetch("https://biquote.io/api/" + encodeURIComponent(symbol), {
       headers: { Accept: "application/json" },
@@ -59,9 +60,14 @@ export async function fetchLiveMarkets(fallback: MarketPair[]): Promise<MarketPa
     const livePair = quoteFromBiQuote(tick, { ...pair, sparkline: history });
     livePriceHistory.set(symbol, [...history.slice(-47), livePair.price]);
     return livePair;
+    } catch (error) {
+      console.warn("Live quote unavailable for " + pair.symbol, error);
+      return null;
+    }
   }));
-  if (!results.length) throw new Error("The market provider returned no quotes.");
-  return results;
+  const available = results.filter((pair): pair is MarketPair => pair !== null);
+  if (!available.length) throw new Error("The market provider returned no live quotes.");
+  return available;
 }
 
 export async function fetchLiveNews(): Promise<NewsItem[]> {
