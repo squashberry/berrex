@@ -71,47 +71,59 @@ export async function fetchLiveMarkets(fallback: MarketPair[]): Promise<MarketPa
 }
 
 export async function fetchLiveNews(): Promise<NewsItem[]> {
-  if (MARKET_API_URL) {
-    const response = await fetch(MARKET_API_URL + '/news');
-    if (!response.ok) throw new Error('BerreX news proxy failed: ' + response.status);
-    return await response.json() as NewsItem[];
-  }
-  if (!FMP_KEY) return [];
-  const response = await fetch(`${FMP_BASE}/news/forex-latest?page=0&limit=20&apikey=${encodeURIComponent(FMP_KEY)}`);
-  if (!response.ok) throw new Error(`FMP news request failed: ${response.status}`);
-  const rows = await response.json() as any[];
-  return rows.map((row) => ({
-    title: row.title ?? 'Untitled market article',
-    source: row.publisher ?? row.site ?? 'Market source',
-    time: row.publishedDate ? new Date(row.publishedDate).toLocaleString([], { hour: '2-digit', minute: '2-digit' }) : 'Latest',
-    impact: 'Medium' as const,
-    currency: String(row.symbol ?? 'FX').replace('/', ''),
-    url: row.url,
-    publishedDate: row.publishedDate,
-    text: row.text ?? row.content ?? '',
-  }));
+  const feedUrl = 'https://www.forexlive.com/feed/news';
+  const endpoint = 'https://api.rss2json.com/v1/api.json?count=30&rss_url=' + encodeURIComponent(feedUrl);
+  const response = await fetch(endpoint, { headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error('ForexLive news feed failed: ' + response.status);
+  const payload = await response.json() as { status?: string; message?: string; items?: Array<{ title?: string; link?: string; pubDate?: string; author?: string; description?: string; content?: string }> };
+  if (payload.status !== 'ok' || !Array.isArray(payload.items)) throw new Error(payload.message || 'News feed returned an invalid response');
+  return payload.items.map((item) => {
+    const title = String(item.title || 'Market update').replace(/<[^>]*>/g, '').trim();
+    const publishedDate = item.pubDate || undefined;
+    const text = String(item.description || item.content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    const upper = (title + ' ' + text).toUpperCase();
+    const currency = ['USD','EUR','GBP','JPY','AUD','NZD','CAD','CHF','CNY'].filter(code => new RegExp('\\b' + code + '\\b').test(upper)).join(',') || 'FX';
+    return {
+      title,
+      source: item.author || 'ForexLive',
+      time: publishedDate ? new Date(publishedDate).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Latest',
+      impact: 'Medium' as const,
+      currency,
+      url: item.link,
+      publishedDate,
+      text: text.slice(0, 1200),
+    };
+  }).filter(item => item.title && item.url);
 }
 
 export async function fetchEconomicCalendar(): Promise<EconomicEvent[]> {
-  if (MARKET_API_URL) {
-    const response = await fetch(MARKET_API_URL + '/calendar');
-    if (!response.ok) throw new Error('BerreX calendar proxy failed: ' + response.status);
-    return await response.json() as EconomicEvent[];
-  }
-  if (!FMP_KEY) return [];
-  const from = new Date();
-  const to = new Date(Date.now() + 7 * 86400000);
-  const iso = (value: Date) => value.toISOString().slice(0, 10);
-  const response = await fetch(`${FMP_BASE}/economic-calendar?from=${iso(from)}&to=${iso(to)}&apikey=${encodeURIComponent(FMP_KEY)}`);
-  if (!response.ok) throw new Error(`FMP calendar request failed: \${response.status}`);
-  const rows = await response.json() as any[];
-  return rows.slice(0, 30).map((row) => ({
-    event: row.event ?? row.name ?? 'Economic event', country: row.country ?? '', currency: row.currency ?? '',
-    date: row.date ? new Date(row.date).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Upcoming',
-    impact: (String(row.impact ?? 'Medium').toLowerCase().includes('high') ? 'High' : String(row.impact ?? '').toLowerCase().includes('low') ? 'Low' : 'Medium') as EconomicEvent['impact'],
-    actual: row.actual, estimate: row.estimate, previous: row.previous,
-    timestamp: row.date ? new Date(row.date).getTime() : undefined,
-  }));
+  const params = new URLSearchParams({
+    currency: 'USD,EUR,GBP,JPY,AUD,NZD,CAD,CHF,CNY',
+    impact: 'high,medium,low',
+    days: '14',
+  });
+  const response = await fetch('https://showmytrades.com/api/public/calendar/v1?' + params.toString(), {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) throw new Error('Economic calendar request failed: ' + response.status);
+  const payload = await response.json() as { events?: Array<{ ts?: number; time?: string; currency?: string; impact?: string; title?: string; forecast?: string; previous?: string; actual?: string }> };
+  if (!Array.isArray(payload.events)) throw new Error('Economic calendar returned an invalid response');
+  return payload.events.map((row) => {
+    const timestamp = Number(row.ts || (row.time ? Date.parse(row.time) / 1000 : NaN));
+    const impact = String(row.impact || '').toLowerCase();
+    return {
+      event: row.title || 'Economic event',
+      country: row.currency || '',
+      currency: row.currency || '',
+      date: Number.isFinite(timestamp) ? new Date(timestamp * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + ' UTC' : 'Time pending',
+      impact: (impact === 'high' ? 'High' : impact === 'low' ? 'Low' : 'Medium') as EconomicEvent['impact'],
+      actual: row.actual || undefined,
+      estimate: row.forecast || undefined,
+      previous: row.previous || undefined,
+      timestamp: Number.isFinite(timestamp) ? timestamp : undefined,
+    };
+  }).filter(event => event.timestamp && event.timestamp * 1000 >= Date.now() - 6 * 60 * 60 * 1000)
+    .sort((left, right) => (left.timestamp || 0) - (right.timestamp || 0));
 }
 
 export async function fetchCandleSeries(symbol: string, timeframe: Timeframe): Promise<Candle[]> {
