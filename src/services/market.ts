@@ -4,6 +4,7 @@ const FMP_BASE = 'https://financialmodelingprep.com/stable';
 const FMP_KEY = import.meta.env.VITE_FMP_API_KEY as string | undefined;
 const TWELVE_KEY = import.meta.env.VITE_TWELVEDATA_API_KEY as string | undefined;
 const MARKET_API_URL = (import.meta.env.VITE_MARKET_API_URL as string | undefined)?.replace(/\/$/, '');
+const livePriceHistory = new Map<string, number[]>();
 
 function quoteFromBiQuote(tick: any, fallback: MarketPair): MarketPair {
   const price = Number(tick.mid ?? ((Number(tick.bid) + Number(tick.ask)) / 2));
@@ -15,7 +16,7 @@ function quoteFromBiQuote(tick: any, fallback: MarketPair): MarketPair {
   }
   const stale = Boolean(tick.stale) || Number(tick.quoteAgeSeconds ?? 0) > 300;
   const change = Number(tick.dayDiffPercent ?? 0);
-  const sparkline = [...fallback.sparkline.slice(1), price];
+  const sparkline = [...fallback.sparkline.slice(-47), price];
   return {
     ...fallback,
     price,
@@ -45,7 +46,19 @@ export async function fetchLiveMarkets(fallback: MarketPair[]): Promise<MarketPa
     if (!response.ok) {
       throw new Error(String(tick.message ?? tick.title ?? "Live quote unavailable for " + pair.symbol) + " (" + response.status + ")");
     }
-    return quoteFromBiQuote(tick, pair);
+
+    // Seed technical analysis with actual hourly closes once per browser session.
+    let history = livePriceHistory.get(symbol);
+    if (!history) {
+      try {
+        history = (await fetchCandleSeries(symbol, "1h")).map((candle) => candle.close).filter((value) => Number.isFinite(value));
+      } catch {
+        history = [];
+      }
+    }
+    const livePair = quoteFromBiQuote(tick, { ...pair, sparkline: history });
+    livePriceHistory.set(symbol, [...history.slice(-47), livePair.price]);
+    return livePair;
   }));
   if (!results.length) throw new Error("The market provider returned no quotes.");
   return results;
