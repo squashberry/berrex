@@ -21,7 +21,8 @@ export type TradeAnalysis = {
   commentary?: string;
 };
 
-const AI_ENDPOINT = (import.meta.env.VITE_AI_ENDPOINT as string | undefined) || ((import.meta.env.VITE_MARKET_API_URL as string | undefined)?.replace(/\/$/, '') + '/ai');
+const MARKET_API_URL = (import.meta.env.VITE_MARKET_API_URL as string | undefined)?.replace(/\/$/, '');
+const AI_ENDPOINT = (import.meta.env.VITE_AI_ENDPOINT as string | undefined) || (MARKET_API_URL ? MARKET_API_URL + '/ai' : undefined);
 const VALIDITY_MS = 10 * 60 * 1000;
 
 function average(values: number[]) {
