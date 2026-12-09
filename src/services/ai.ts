@@ -24,8 +24,11 @@ export async function requestAiInsight(pair: MarketPair): Promise<string> {
     }),
   });
 
-  if (!response.ok) throw new Error('AI endpoint unavailable');
-  const body = await response.json() as { text?: string };
+  const body = await response.json().catch(() => ({})) as { text?: string; error?: string; detail?: string };
+  if (!response.ok) {
+    const reason = [body.error, body.detail].filter(Boolean).join(': ') || `HTTP ${response.status}`;
+    throw new Error(`BerreX AI (${response.status}): ${reason}`);
+  }
   if (!body.text) throw new Error('AI returned an empty analysis');
   return body.text;
 }
