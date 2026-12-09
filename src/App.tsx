@@ -11,7 +11,7 @@ import { DemoTrading } from './components/DemoTrading';
 import { LearnForex } from './components/LearnForex';
 import { Icon } from './lib/icons';
 import { DEFAULT_SELECTED, EVENTS, INITIAL_MARKETS, NEWS } from './data/market';
-import { convertCurrency, connectMarketWebSocket, fetchEconomicCalendar, fetchLiveMarkets, fetchLiveNews, fetchTwelveSeries, simulatedTick } from './services/market';
+import { convertCurrency, connectMarketWebSocket, fetchEconomicCalendar, fetchLiveMarkets, fetchLiveNews, fetchTwelveSeries } from './services/market';
 import { requestAiInsight } from './services/ai';
 import type { EconomicEvent, MarketPair, NewsItem, PriceAlert, PriceAlertCondition } from './types';
 
