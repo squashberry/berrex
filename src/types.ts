@@ -32,6 +32,10 @@ export type MarketPair = {
   dayHigh?: number;
   dayLow?: number;
   timestamp?: number;
+  marketState?: 'open' | 'closed' | 'unknown';
+  stale?: boolean;
+  quoteAgeSeconds?: number;
+  source?: string;
 };
 
 export type NewsItem = {
