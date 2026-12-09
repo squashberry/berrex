@@ -5,44 +5,50 @@ const FMP_KEY = import.meta.env.VITE_FMP_API_KEY as string | undefined;
 const TWELVE_KEY = import.meta.env.VITE_TWELVEDATA_API_KEY as string | undefined;
 const MARKET_API_URL = (import.meta.env.VITE_MARKET_API_URL as string | undefined)?.replace(/\/$/, '');
 
-function INITIAL_SYMBOLS() {
-  return ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'XAUUSD'];
-}
-
-function pairFromFmp(row: any, fallback: MarketPair): MarketPair {
-  const price = Number(row.price ?? fallback.price);
-  const change = Number(row.changePercentage ?? row.change ?? fallback.change24h);
-  const bid = Number(row.bid ?? row.bidPrice ?? fallback.bid ?? price);
-  const ask = Number(row.ask ?? row.askPrice ?? fallback.ask ?? price);
-  const spark = [...fallback.sparkline.slice(1), price];
+function quoteFromBiQuote(tick: any, fallback: MarketPair): MarketPair {
+  const price = Number(tick.mid ?? ((Number(tick.bid) + Number(tick.ask)) / 2));
+  const bid = Number(tick.bid);
+  const ask = Number(tick.ask);
+  const timestamp = tick.timestamp ? new Date(tick.timestamp).getTime() / 1000 : 0;
+  if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(timestamp) || timestamp <= 0) {
+    throw new Error("BiQuote returned an invalid quote for " + fallback.symbol);
+  }
+  const stale = Boolean(tick.stale) || Number(tick.quoteAgeSeconds ?? 0) > 300;
+  const change = Number(tick.dayDiffPercent ?? 0);
+  const sparkline = [...fallback.sparkline.slice(1), price];
   return {
     ...fallback,
     price,
     bid: Number.isFinite(bid) ? bid : price,
     ask: Number.isFinite(ask) ? ask : price,
-    change24h: Number(change.toFixed(2)),
-    bias: change > 0.08 ? 'bullish' : change < -0.08 ? 'bearish' : 'neutral',
-    sparkline: spark,
-    dayHigh: Number(row.dayHigh ?? fallback.dayHigh ?? price),
-    dayLow: Number(row.dayLow ?? fallback.dayLow ?? price),
-    timestamp: Number(row.timestamp ?? Date.now() / 1000),
+    change24h: Number.isFinite(change) ? change : 0,
+    bias: change > 0.08 ? "bullish" : change < -0.08 ? "bearish" : "neutral",
+    sparkline,
+    dayHigh: Number.isFinite(Number(tick.high)) ? Number(tick.high) : undefined,
+    dayLow: Number.isFinite(Number(tick.low)) ? Number(tick.low) : undefined,
+    timestamp,
+    marketState: String(tick.marketState ?? "unknown").toLowerCase() === "open" && !stale ? "open" : "closed",
+    stale,
+    quoteAgeSeconds: Number(tick.quoteAgeSeconds ?? Math.max(0, Date.now() / 1000 - timestamp)),
+    source: String(tick.source ?? "BiQuote"),
   };
 }
 
 export async function fetchLiveMarkets(fallback: MarketPair[]): Promise<MarketPair[]> {
-  if (MARKET_API_URL) {
-    const response = await fetch(MARKET_API_URL + '/quotes');
-    if (!response.ok) throw new Error('BerreX market proxy failed: ' + response.status);
-    const rows = await response.json() as any[];
-    const bySymbol = new Map(rows.map((row) => [String(row.symbol).toUpperCase(), row]));
-    return fallback.map((pair) => pairFromFmp(bySymbol.get(pair.symbol.replace('/', '')) ?? {}, pair));
-  }
-  if (!FMP_KEY) return fallback;
-  const response = await fetch(`${FMP_BASE}/batch-forex-quotes?apikey=${encodeURIComponent(FMP_KEY)}`);
-  if (!response.ok) throw new Error(`FMP market request failed: ${response.status}`);
-  const rows = await response.json() as any[];
-  const bySymbol = new Map(rows.map((row) => [String(row.symbol).toUpperCase(), row]));
-  return fallback.map((pair) => pairFromFmp(bySymbol.get(pair.symbol.replace('/', '')) ?? {}, pair));
+  const results = await Promise.all(fallback.map(async (pair) => {
+    const symbol = pair.symbol.replace("/", "").toUpperCase();
+    const response = await fetch("https://biquote.io/api/" + encodeURIComponent(symbol), {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    const tick = await response.json() as Record<string, any>;
+    if (!response.ok) {
+      throw new Error(String(tick.message ?? tick.title ?? "Live quote unavailable for " + pair.symbol) + " (" + response.status + ")");
+    }
+    return quoteFromBiQuote(tick, pair);
+  }));
+  if (!results.length) throw new Error("The market provider returned no quotes.");
+  return results;
 }
 
 export async function fetchLiveNews(): Promise<NewsItem[]> {
