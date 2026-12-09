@@ -71,31 +71,19 @@ export async function fetchLiveMarkets(fallback: MarketPair[]): Promise<MarketPa
 }
 
 export async function fetchLiveNews(): Promise<NewsItem[]> {
-  const feedUrl = 'https://proxy.cors.dev/https://www.forexlive.com/feed/news';
-  const response = await fetch(feedUrl, { headers: { Accept: 'application/rss+xml, application/xml, text/xml' } });
-  if (!response.ok) throw new Error('ForexLive RSS request failed: ' + response.status);
-  const xml = await response.text();
-  const document = new DOMParser().parseFromString(xml, 'text/xml');
-  if (document.querySelector('parsererror')) throw new Error('ForexLive returned invalid RSS');
-  return Array.from(document.querySelectorAll('item')).map((item) => {
-    const title = item.querySelector('title')?.textContent?.trim() || 'Market update';
-    const url = item.querySelector('link')?.textContent?.trim() || undefined;
-    const publishedDate = item.querySelector('pubDate')?.textContent?.trim() || undefined;
-    const description = item.querySelector('description')?.textContent || '';
-    const text = description.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim();
-    const upper = (title + ' ' + text).toUpperCase();
-    const currency = ['USD','EUR','GBP','JPY','AUD','NZD','CAD','CHF','CNY'].filter(code => new RegExp('\\\\b' + code + '\\\\b').test(upper)).join(',') || 'FX';
-    return {
-      title,
-      source: item.querySelector('author')?.textContent?.trim() || 'ForexLive',
-      time: publishedDate ? new Date(publishedDate).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Latest',
-      impact: 'Medium' as const,
-      currency,
-      url,
-      publishedDate,
-      text: text.slice(0, 1200),
-    };
-  }).filter(item => item.title && item.url).slice(0, 30);
+  if (!MARKET_API_URL) {
+    throw new Error('The BerreX market worker URL is not configured. Set VITE_MARKET_API_URL to enable the cached ForexLive feed.');
+  }
+  const response = await fetch(MARKET_API_URL + '/news/rss', {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: string };
+    throw new Error(body.error || 'ForexLive news service failed: ' + response.status);
+  }
+  const items = await response.json() as NewsItem[];
+  if (!Array.isArray(items)) throw new Error('ForexLive news service returned an invalid response');
+  return items;
 }
 
 export async function fetchEconomicCalendar(): Promise<EconomicEvent[]> {
