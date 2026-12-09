@@ -21,7 +21,7 @@ export type TradeAnalysis = {
   commentary?: string;
 };
 
-const AI_ENDPOINT = import.meta.env.VITE_AI_ENDPOINT;
+const AI_ENDPOINT = (import.meta.env.VITE_AI_ENDPOINT as string | undefined) || ((import.meta.env.VITE_MARKET_API_URL as string | undefined)?.replace(/\/$/, '') + '/ai');
 const VALIDITY_MS = 10 * 60 * 1000;
 
 function average(values: number[]) {
@@ -117,7 +117,7 @@ export async function analyseTrade(pair: MarketPair, live: boolean): Promise<Tra
   // The local technical model remains available when no model endpoint is configured.
   if (live && AI_ENDPOINT) {
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 3500);
+    const timeoutId = window.setTimeout(() => controller.abort(), 12000);
     try {
       const response = await fetch(AI_ENDPOINT, {
         method: 'POST',
