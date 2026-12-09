@@ -91,63 +91,54 @@ export async function fetchEconomicCalendar(): Promise<EconomicEvent[]> {
 }
 
 export async function fetchCandleSeries(symbol: string, timeframe: Timeframe): Promise<Candle[]> {
-  const normalized = symbol.replace('/', '');
+  const normalized = symbol.replace("/", "").toUpperCase();
+
+  // Prefer a configured BerreX proxy, but never substitute generated preview candles.
   if (MARKET_API_URL) {
-    const response = await fetch(MARKET_API_URL + '/candles?symbol=' + encodeURIComponent(normalized) + '&timeframe=' + encodeURIComponent(timeframe));
-    if (!response.ok) throw new Error('BerreX candle proxy failed: ' + response.status);
-    return await response.json() as Candle[];
+    try {
+      const response = await fetch(MARKET_API_URL + "/candles?symbol=" + encodeURIComponent(normalized) + "&timeframe=" + encodeURIComponent(timeframe));
+      if (response.ok) {
+        const rows = await response.json() as Candle[];
+        if (Array.isArray(rows) && rows.length) {
+          const valid = rows.map((row) => ({
+            time: Number(row.time), open: Number(row.open), high: Number(row.high),
+            low: Number(row.low), close: Number(row.close),
+          })).filter((row) => [row.time, row.open, row.high, row.low, row.close].every(Number.isFinite));
+          if (valid.length) return valid.sort((left, right) => left.time - right.time).slice(-160);
+        }
+      }
+    } catch (error) {
+      console.warn("BerreX market proxy unavailable; trying the public OHLC feed.", error);
+    }
   }
 
-  if (FMP_KEY) {
-    const directInterval: Record<Timeframe, string> = {
-      '1m': '1min',
-      '5m': '5min',
-      '15m': '5min',
-      '1h': '1hour',
-      '4h': '1hour',
-      '1D': '1day',
-    };
-    const interval = directInterval[timeframe];
-    const endpoint = timeframe === '1D'
-      ? FMP_BASE + '/historical-price-eod/full?symbol=' + encodeURIComponent(normalized) + '&apikey=' + encodeURIComponent(FMP_KEY)
-      : FMP_BASE + '/historical-chart/' + interval + '?symbol=' + encodeURIComponent(normalized) + '&apikey=' + encodeURIComponent(FMP_KEY);
-    const response = await fetch(endpoint);
-    if (!response.ok) throw new Error('FMP candles request failed: ' + response.status);
-    const rows = await response.json() as any[];
-    const candles = rows.map((row) => ({
-      time: new Date(row.date ?? row.timestamp ?? Date.now()).getTime(),
-      open: Number(row.open),
-      high: Number(row.high),
-      low: Number(row.low),
-      close: Number(row.close),
-    })).filter((row) => [row.time, row.open, row.high, row.low, row.close].every(Number.isFinite)).reverse();
-    if (timeframe === '15m') return aggregateCandles(candles, 15 * 60 * 1000).slice(-160);
-    if (timeframe === '4h') return aggregateCandles(candles, 4 * 60 * 60 * 1000).slice(-160);
-    return candles.slice(-160);
+  const intervalMap: Record<Timeframe, string> = {
+    "1m": "1m", "5m": "5m", "15m": "15m",
+    "1h": "1h", "4h": "4h", "1D": "1d",
+  };
+  const endpoint = "https://biquote.io/api/" + encodeURIComponent(normalized) +
+    "/ohlc?interval=" + intervalMap[timeframe] + "&limit=160";
+  const response = await fetch(endpoint, { headers: { Accept: "application/json" } });
+  const body = await response.json() as {
+    bars?: Array<{ openTime?: string; open?: number; high?: number; low?: number; close?: number }>;
+    message?: string;
+    error?: string;
+  };
+  if (!response.ok) {
+    throw new Error(body.message || body.error || "Historical market data request failed (" + response.status + ")");
   }
 
-  if (TWELVE_KEY) {
-    const intervalMap: Record<Timeframe, string> = {
-      '1m': '1min',
-      '5m': '5min',
-      '15m': '15min',
-      '1h': '1h',
-      '4h': '4h',
-      '1D': '1day',
-    };
-    const response = await fetch('https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(normalized) + '&interval=' + intervalMap[timeframe] + '&outputsize=160&apikey=' + encodeURIComponent(TWELVE_KEY));
-    if (!response.ok) throw new Error('Twelve Data candles request failed: ' + response.status);
-    const body = await response.json() as { values?: Array<{ datetime: string; open: string; high: string; low: string; close: string }> };
-    return (body.values ?? []).map((row) => ({
-      time: new Date(row.datetime).getTime(),
-      open: Number(row.open),
-      high: Number(row.high),
-      low: Number(row.low),
-      close: Number(row.close),
-    })).filter((row) => [row.time, row.open, row.high, row.low, row.close].every(Number.isFinite)).reverse().slice(-160);
+  const candles = (body.bars ?? []).map((row) => ({
+    time: new Date(String(row.openTime ?? "")).getTime(),
+    open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close),
+  })).filter((row) => [row.time, row.open, row.high, row.low, row.close].every(Number.isFinite));
+
+  if (!candles.length) {
+    throw new Error(body.message || "The market-data provider returned no candles for " + normalized + ".");
   }
 
-  return [];
+  // BiQuote returns newest-first; charts and indicators expect oldest-first.
+  return candles.sort((left, right) => left.time - right.time).slice(-160);
 }
 
 export async function fetchTwelveSeries(symbol: string): Promise<number[]> {
