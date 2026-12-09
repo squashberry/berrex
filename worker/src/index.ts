@@ -1,5 +1,5 @@
 type Env = {
-  FMP_API_KEY?: string;
+  FMP_API_KEY: string;
   GEMINI_API_KEY?: string;
   TWELVE_DATA_API_KEY?: string;
   ALLOWED_ORIGIN?: string;
