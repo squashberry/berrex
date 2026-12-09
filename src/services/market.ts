@@ -1,5 +1,4 @@
 import type { Candle, EconomicEvent, MarketPair, NewsItem, Timeframe } from '../types';
-import { aggregateCandles } from '../lib/technical';
 
 const FMP_BASE = 'https://financialmodelingprep.com/stable';
 const FMP_KEY = import.meta.env.VITE_FMP_API_KEY as string | undefined;
