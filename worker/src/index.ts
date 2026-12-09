@@ -127,13 +127,13 @@ async function handleAi(request: Request, env: Env, origin: string): Promise<Res
 
 function decodeXml(value: string): string {
   return value
-    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&#(\\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
     .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/\\s+/g, ' ').trim();
+    .replace(/\s+/g, ' ').trim();
 }
 
 async function forexLiveNews(request: Request): Promise<Response> {
@@ -145,10 +145,10 @@ async function forexLiveNews(request: Request): Promise<Response> {
     status: 502, headers: { 'Content-Type': 'application/json; charset=utf-8' },
   });
   const xml = await response.text();
-  const items = [...xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)].map((match) => {
+  const items = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map((match) => {
     const block = match[1];
     const field = (name: string) => {
-      const found = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>', 'i'));
+      const found = block.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\s\S]*?)<\/' + name + '>', 'i'));
       return found ? decodeXml(found[1]) : '';
     };
     const title = field('title') || 'Market update';
@@ -157,14 +157,14 @@ async function forexLiveNews(request: Request): Promise<Response> {
     const description = field('description');
     const upper = (title + ' ' + description).toUpperCase();
     const currencies = ['USD','EUR','GBP','JPY','AUD','NZD','CAD','CHF','CNY']
-      .filter((code) => new RegExp('\\\\b' + code + '\\\\b').test(upper)).join(',') || 'FX';
+      .filter((code) => new RegExp('\\b' + code + '\\b').test(upper)).join(',') || 'FX';
     return {
       title, source: field('author') || 'ForexLive',
       time: publishedDate ? new Date(publishedDate).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : 'Latest',
       impact: 'Medium', currency: currencies, url, publishedDate,
       text: description.slice(0, 1200),
     };
-  }).filter((item) => item.title && /^https?:\\/\\//i.test(item.url)).slice(0, 30);
+  }).filter((item) => item.title && /^https?:\/\//i.test(item.url)).slice(0, 30);
   return new Response(JSON.stringify(items), {
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=120' },
   });
