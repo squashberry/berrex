@@ -17,7 +17,7 @@ function json(data, status, origin) {
   });
 }
 function parseJson(text) {
-  const cleaned = String(text || "").trim().replace(/^```(?:json)?s*/i, "").replace(/s*```$/, "");
+  const cleaned = String(text || "").trim().replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "");
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("AI response was not valid JSON");
@@ -59,7 +59,10 @@ export default {
         temperature: task === "trade-analysis" ? 0.15 : 0.35,
       });
     } catch (error) {
-      return json({ error: "Cloudflare Workers AI request failed", detail: String(error?.message || "AI inference error").slice(0, 240) }, 502, origin);
+      const message = String(error?.message || "AI inference error").slice(0, 240);
+      const code = error?.code ?? error?.cause?.code ?? null;
+      console.error("BerreX Workers AI inference failed", { model: MODEL, code, message });
+      return json({ error: "Cloudflare Workers AI request failed", detail: message, code }, 502, origin);
     }
     const answer = typeof result === "string" ? result : result?.response;
     if (!answer || typeof answer !== "string") return json({ error: "Cloudflare AI returned an empty response" }, 502, origin);
