@@ -71,29 +71,31 @@ export async function fetchLiveMarkets(fallback: MarketPair[]): Promise<MarketPa
 }
 
 export async function fetchLiveNews(): Promise<NewsItem[]> {
-  const feedUrl = 'https://www.forexlive.com/feed/news';
-  const endpoint = 'https://api.rss2json.com/v1/api.json?count=30&rss_url=' + encodeURIComponent(feedUrl);
-  const response = await fetch(endpoint, { headers: { Accept: 'application/json' } });
-  if (!response.ok) throw new Error('ForexLive news feed failed: ' + response.status);
-  const payload = await response.json() as { status?: string; message?: string; items?: Array<{ title?: string; link?: string; pubDate?: string; author?: string; description?: string; content?: string }> };
-  if (payload.status !== 'ok' || !Array.isArray(payload.items)) throw new Error(payload.message || 'News feed returned an invalid response');
-  return payload.items.map((item) => {
-    const title = String(item.title || 'Market update').replace(/<[^>]*>/g, '').trim();
-    const publishedDate = item.pubDate || undefined;
-    const text = String(item.description || item.content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const feedUrl = 'https://proxy.cors.dev/https://www.forexlive.com/feed/news';
+  const response = await fetch(feedUrl, { headers: { Accept: 'application/rss+xml, application/xml, text/xml' } });
+  if (!response.ok) throw new Error('ForexLive RSS request failed: ' + response.status);
+  const xml = await response.text();
+  const document = new DOMParser().parseFromString(xml, 'text/xml');
+  if (document.querySelector('parsererror')) throw new Error('ForexLive returned invalid RSS');
+  return Array.from(document.querySelectorAll('item')).map((item) => {
+    const title = item.querySelector('title')?.textContent?.trim() || 'Market update';
+    const url = item.querySelector('link')?.textContent?.trim() || undefined;
+    const publishedDate = item.querySelector('pubDate')?.textContent?.trim() || undefined;
+    const description = item.querySelector('description')?.textContent || '';
+    const text = description.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim();
     const upper = (title + ' ' + text).toUpperCase();
-    const currency = ['USD','EUR','GBP','JPY','AUD','NZD','CAD','CHF','CNY'].filter(code => new RegExp('\\b' + code + '\\b').test(upper)).join(',') || 'FX';
+    const currency = ['USD','EUR','GBP','JPY','AUD','NZD','CAD','CHF','CNY'].filter(code => new RegExp('\\\\b' + code + '\\\\b').test(upper)).join(',') || 'FX';
     return {
       title,
-      source: item.author || 'ForexLive',
+      source: item.querySelector('author')?.textContent?.trim() || 'ForexLive',
       time: publishedDate ? new Date(publishedDate).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Latest',
       impact: 'Medium' as const,
       currency,
-      url: item.link,
+      url,
       publishedDate,
       text: text.slice(0, 1200),
     };
-  }).filter(item => item.title && item.url);
+  }).filter(item => item.title && item.url).slice(0, 30);
 }
 
 export async function fetchEconomicCalendar(): Promise<EconomicEvent[]> {
@@ -115,7 +117,7 @@ export async function fetchEconomicCalendar(): Promise<EconomicEvent[]> {
       event: row.title || 'Economic event',
       country: row.currency || '',
       currency: row.currency || '',
-      date: Number.isFinite(timestamp) ? new Date(timestamp * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + ' UTC' : 'Time pending',
+      date: Number.isFinite(timestamp) ? new Date(timestamp * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : 'Time pending',
       impact: (impact === 'high' ? 'High' : impact === 'low' ? 'Low' : 'Medium') as EconomicEvent['impact'],
       actual: row.actual || undefined,
       estimate: row.forecast || undefined,
