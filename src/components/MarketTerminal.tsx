@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Candle, MarketPair, Timeframe } from '../types';
 import { fetchCandleSeries } from '../services/market';
-import { adx, atr, bollinger, ema, macd, previewCandles, rsi, sma, stochastic, vwap } from '../lib/technical';
+import { adx, atr, bollinger, ema, macd, rsi, sma, stochastic, vwap } from '../lib/technical';
 import { CandlestickChart } from './CandlestickChart';
 import { Icon } from '../lib/icons';
 
@@ -88,8 +88,9 @@ function Sessions() {
 
 export function MarketTerminal({ pair, markets, onClose, onAlert, onTrade, aiText = '', aiLoading = false }: Props) {
   const [timeframe, setTimeframe] = useState<Timeframe>('1h');
-  const [candles, setCandles] = useState<Candle[]>(() => previewCandles(pair));
+  const [candles, setCandles] = useState<Candle[]>([]);
   const [loading, setLoading] = useState(false);
+  const [chartError, setChartError] = useState('');
   const [indicator, setIndicator] = useState<'sma' | 'ema' | 'rsi' | 'macd' | 'bollinger' | 'vwap'>('sma');
   const [tradeFloating, setTradeFloating] = useState(false);
   const [priceLevel, setPriceLevel] = useState<number | undefined>();
@@ -99,12 +100,20 @@ export function MarketTerminal({ pair, markets, onClose, onAlert, onTrade, aiTex
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setCandles([]);
+    setChartError('');
     void fetchCandleSeries(pair.symbol, timeframe)
       .then((result) => {
-        if (!cancelled) setCandles(result.length ? result : previewCandles(pair));
+        if (!cancelled) {
+          if (!result.length) throw new Error('No real candles are available for this market and timeframe.');
+          setCandles(result);
+        }
       })
-      .catch(() => {
-        if (!cancelled) setCandles(previewCandles(pair));
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setCandles([]);
+          setChartError(error instanceof Error ? error.message : 'Unable to load historical market data.');
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -145,7 +154,7 @@ export function MarketTerminal({ pair, markets, onClose, onAlert, onTrade, aiTex
             <span className="eyebrow">MARKET TERMINAL</span>
             <div className="terminal-title-row">
               <h2>{pair.symbol}</h2>
-              <span className="terminal-live"><span />{loading ? 'Updating' : 'Market data'}</span>
+              <span className="terminal-live"><span />{loading ? 'Fetching OHLC' : candles.length ? 'Real OHLC · BiQuote' : 'Data unavailable'}</span>
             </div>
             <p>{pair.base} / {pair.quote} · {timeframe} candles · informational only</p>
           </div>
@@ -171,7 +180,14 @@ export function MarketTerminal({ pair, markets, onClose, onAlert, onTrade, aiTex
         </div>
 
         <div className="terminal-chart-panel">
-          <CandlestickChart candles={candles} smaValues={indicator === 'sma' ? smaValues : undefined} emaValues={indicator === 'ema' ? emaValues : undefined} bollingerUpper={indicator === 'bollinger' ? bollingerValues.map(v => v.upper) : undefined} bollingerLower={indicator === 'bollinger' ? bollingerValues.map(v => v.lower) : undefined} vwapValues={indicator === 'vwap' ? vwapValues : undefined} priceLevel={priceLevel} />
+          {candles.length > 0 ? (
+            <CandlestickChart candles={candles} smaValues={indicator === 'sma' ? smaValues : undefined} emaValues={indicator === 'ema' ? emaValues : undefined} bollingerUpper={indicator === 'bollinger' ? bollingerValues.map(v => v.upper) : undefined} bollingerLower={indicator === 'bollinger' ? bollingerValues.map(v => v.lower) : undefined} vwapValues={indicator === 'vwap' ? vwapValues : undefined} priceLevel={priceLevel} />
+          ) : (
+            <div className="chart-data-state" role="status">
+              <strong>{loading ? 'Loading market candles…' : 'Chart data unavailable'}</strong>
+              <span>{loading ? 'Requesting actual OHLC history from the market-data provider.' : chartError || 'No historical candles were returned. Try another timeframe.'}</span>
+            </div>
+          )}
           {!tradeFloating && <TradeActions pair={pair} onTrade={onTrade} />}
           <div className="terminal-indicators">
             {(['sma', 'ema', 'rsi', 'macd', 'bollinger', 'vwap'] as const).map((item) => <button key={item} className={indicator === item ? 'active' : ''} onClick={() => setIndicator(item)}>{item === 'bollinger' ? 'BB' : item.toUpperCase()}</button>)}
