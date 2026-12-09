@@ -169,7 +169,8 @@ async function forexLiveNews(request: Request): Promise<Response> {
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=120' },
   });
 }
-\nasync function handle(request: Request, env: Env): Promise<Response> {
+
+async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const origin = request.headers.get('Origin') || '';
 
