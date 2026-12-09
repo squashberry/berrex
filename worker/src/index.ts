@@ -1,5 +1,5 @@
 type Env = {
-  FMP_API_KEY: string;
+  FMP_API_KEY?: string;
   AI: { run: (model: string, input: Record<string, unknown>) => Promise<any> };
   TWELVE_DATA_API_KEY?: string;
   ALLOWED_ORIGIN?: string;
@@ -124,7 +124,52 @@ async function handleAi(request: Request, env: Env, origin: string): Promise<Res
   return json({ text: answer.trim() }, 200, origin, env);
 }
 
-async function handle(request: Request, env: Env): Promise<Response> {
+
+function decodeXml(value: string): string {
+  return value
+    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#(\\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/\\s+/g, ' ').trim();
+}
+
+async function forexLiveNews(request: Request): Promise<Response> {
+  const upstream = new Request('https://www.forexlive.com/feed/news', {
+    headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
+  });
+  const response = await cachedFetch(upstream, 120);
+  if (!response.ok) return new Response(JSON.stringify({ error: 'ForexLive RSS request failed', status: response.status }), {
+    status: 502, headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  });
+  const xml = await response.text();
+  const items = [...xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)].map((match) => {
+    const block = match[1];
+    const field = (name: string) => {
+      const found = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>', 'i'));
+      return found ? decodeXml(found[1]) : '';
+    };
+    const title = field('title') || 'Market update';
+    const url = field('link');
+    const publishedDate = field('pubDate');
+    const description = field('description');
+    const upper = (title + ' ' + description).toUpperCase();
+    const currencies = ['USD','EUR','GBP','JPY','AUD','NZD','CAD','CHF','CNY']
+      .filter((code) => new RegExp('\\\\b' + code + '\\\\b').test(upper)).join(',') || 'FX';
+    return {
+      title, source: field('author') || 'ForexLive',
+      time: publishedDate ? new Date(publishedDate).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : 'Latest',
+      impact: 'Medium', currency: currencies, url, publishedDate,
+      text: description.slice(0, 1200),
+    };
+  }).filter((item) => item.title && /^https?:\\/\\//i.test(item.url)).slice(0, 30);
+  return new Response(JSON.stringify(items), {
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=120' },
+  });
+}
+\nasync function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const origin = request.headers.get('Origin') || '';
 
@@ -134,7 +179,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
   if (url.pathname === '/ai' && request.method === 'POST') return handleAi(request, env, origin);
   if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405, origin, env);
-  if (url.pathname !== '/health' && !env.FMP_API_KEY) return json({ error: 'FMP_API_KEY is not configured' }, 503, origin, env);
+  if (url.pathname === '/news/rss') {\n    const response = await forexLiveNews(request);\n    return new Response(response.body, { status: response.status, headers: { ...Object.fromEntries(response.headers), ...headers(origin, env) } });\n  }\n  if (['/quotes', '/news', '/calendar', '/candles'].includes(url.pathname) && !env.FMP_API_KEY) return json({ error: 'FMP_API_KEY is not configured' }, 503, origin, env);
 
   if (url.pathname === '/health') {
     return json({ ok: true, service: 'berrex-data' }, 200, origin, env);
