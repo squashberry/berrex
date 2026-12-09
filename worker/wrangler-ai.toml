@@ -1,0 +1,6 @@
+name = "berrex-ai"
+main = "ai-index.js"
+compatibility_date = "2026-12-09"
+
+[ai]
+binding = "AI"
