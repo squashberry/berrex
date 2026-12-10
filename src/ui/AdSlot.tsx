@@ -22,7 +22,8 @@ export function AdSlot({ slot }: { slot: AdSlotName }) {
   const config = AD_CONFIG[slot];
   const scriptUrl = config.scriptUrl?.trim() || '';
   const containerId = config.containerId?.trim() || '';
-  const enabled = Boolean(scriptUrl && containerId && /^(https?:)?\\/\\//i.test(scriptUrl));
+  const validScriptUrl = scriptUrl.startsWith('https://') || scriptUrl.startsWith('http://') || scriptUrl.startsWith('//');
+  const enabled = Boolean(scriptUrl && containerId && validScriptUrl);
 
   useEffect(() => {
     if (!enabled) return;
