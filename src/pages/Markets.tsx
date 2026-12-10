@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../lib/icons';
 import { Chips, AssetRow, Delta, AssetIcon, LivePrice, Empty } from '../ui/kit';
 import { Sparkline } from '../ui/charts';
 import { TopBar } from '../ui/shared';
 import { nav, useNav } from '../store/nav';
 import { useSettings, toggleWatch } from '../store/settings';
-import { useMarket } from '../engine/market';
+import { market, refreshSymbol, useMarket } from '../engine/market';
 import { INSTRUMENTS } from '../engine/instruments';
 
 const LABEL: Record<string, string> = { default: 'Default', gainers: 'Top gainers', losers: 'Top losers', az: 'A to Z', price: 'Price' };
@@ -20,6 +20,18 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
   const setCat = (c: string) => (demo ? nav.setDemoCat(c) : nav.setCat(c));
   const open = (sym: string) => nav.push(demo ? 'dasset' : 'asset', { sym });
 
+  useEffect(() => {
+    if (demo || cat === 'all' || cat === 'watch') return;
+    void market.refreshSymbols(INSTRUMENTS.filter(i => i.cat === cat).map(i => i.sym));
+  }, [demo, cat]);
+
+  useEffect(() => {
+    if (demo) return;
+    const term = q.trim().toUpperCase();
+    const exact = INSTRUMENTS.find(i => i.sym.toUpperCase() === term);
+    if (exact) void refreshSymbol(exact.sym);
+  }, [demo, q]);
+
   const list = useMemo(() => {
     const term = q.trim().toLowerCase();
     let r = INSTRUMENTS.filter(i => (cat === 'all' || (cat === 'watch' ? s.watch.includes(i.sym) : i.cat === cat)) && (!term || i.sym.toLowerCase().includes(term) || i.name.toLowerCase().includes(term)));
@@ -32,7 +44,7 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
   }, [q, cat, n.sort, s.watch, quotes]);
 
   const count = (c: string) => c === 'all' ? INSTRUMENTS.length : c === 'watch' ? s.watch.length : INSTRUMENTS.filter(i => i.cat === c).length;
-  const opts = (['all', 'watch', 'forex', 'crypto', 'metals', 'stocks'] as const).map(id => ({ id, label: id === 'all' ? 'All' : id === 'watch' ? '★ Watchlist' : id[0].toUpperCase() + id.slice(1), count: count(id) }));
+  const opts = (['all', 'watch', 'forex', 'crypto', 'metals', 'stocks', 'etfs', 'indices', 'commodities'] as const).map(id => ({ id, label: id === 'all' ? 'All' : id === 'watch' ? '★ Watchlist' : id === 'etfs' ? 'ETFs' : id[0].toUpperCase() + id.slice(1), count: count(id) }));
 
   return (
     <div className="page-scroll">
