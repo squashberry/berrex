@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AiEntry } from './Analyse';
 import { Icon } from '../lib/icons';
 import { AssetIcon, Delta, LivePrice, PageHeader, Segmented, Chips, Stat, Button, SectionHead } from '../ui/kit';
 import { AreaChart, CandleChart, Gauge } from '../ui/charts';
 import { BY_SYM } from '../engine/instruments';
-import { getCandles, getSeries, RANGES, refreshSymbol, useQuote, fmtPrice, type Range, type TF } from '../engine/market';
+import { getCandles, getSeries, RANGES, useQuote, fmtPrice, type Range, type TF } from '../engine/market';
 import { analyse, insight } from '../engine/ta';
 import { stories } from '../engine/content';
 import { nav } from '../store/nav';
@@ -81,12 +81,6 @@ export function Asset({ params }: { params: { sym: string } }) {
   const holding = s.holdings.find(h => h.sym === sym);
   const alerts = s.alerts.filter(a => a.sym === sym && !a.firedAt);
 
-  useEffect(() => {
-    const refresh = () => { if (!document.hidden) void refreshSymbol(sym); };
-    void refreshSymbol(sym);
-    const timer = window.setInterval(refresh, 120000);
-    return () => window.clearInterval(timer);
-  }, [sym]);
   const related = useMemo(() => stories(quotes).filter(x => x.sym === sym).slice(0, 1), [sym, quotes]);
   const vol = useMemo(() => getCandles(sym, '1h', 24).reduce((a, c) => a + c.v, 0) * (i.cat === 'forex' ? 1800 : i.cat === 'crypto' ? 900 : 260), [sym]);
   const spreadPips = (q.ask - q.bid) / i.pip;
