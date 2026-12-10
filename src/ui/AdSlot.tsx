@@ -8,9 +8,11 @@ const AD_CONFIG: Record<AdSlotName, { scriptUrl?: string; containerId?: string }
     scriptUrl: env.VITE_ADSTERRA_HOME_SCRIPT_URL,
     containerId: env.VITE_ADSTERRA_HOME_CONTAINER_ID,
   },
+  // Reuse the same Adsterra zone on the Markets page. The app mounts one tab
+  // at a time, so this container ID is not duplicated in the live DOM.
   markets: {
-    scriptUrl: env.VITE_ADSTERRA_MARKETS_SCRIPT_URL,
-    containerId: env.VITE_ADSTERRA_MARKETS_CONTAINER_ID,
+    scriptUrl: env.VITE_ADSTERRA_HOME_SCRIPT_URL,
+    containerId: env.VITE_ADSTERRA_HOME_CONTAINER_ID,
   },
 };
 
