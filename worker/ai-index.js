@@ -4,7 +4,7 @@ const ALLOWED_ORIGIN = "https://squashberry.github.io";
 const TRADE_SCHEMA = {
   type: "object",
   properties: {
-    commentary: { type: "string" },
+    commentary: { type: "string", description: "Write 1-3 complete plain-language sentences grounded only in the supplied quote and recent prices. Do not return punctuation-only text." },
     side: { type: "string", enum: ["BUY", "SELL"] },
     action: { type: "string", enum: ["TRADE_NOW", "WAIT"] },
     entry: { type: "number" },
@@ -108,6 +108,7 @@ export default {
           "For BUY, entry should be near ask, stopLoss below entry and takeProfit above entry. For SELL, entry should be near bid, stopLoss above entry and takeProfit below entry.",
           "For WAIT, use the current price as entry and provide sensible nearby reference levels only if they can be estimated from the supplied recent prices. Otherwise set stopLoss and takeProfit equal to entry.",
           "confidence is an integer from 0 to 100. reasons must contain concise evidence from supplied values only.",
+          "Commentary must be 1-3 complete, useful sentences grounded in the supplied prices. Never return commas or punctuation alone.",
           "Use the requested timeframe exactly."
         ].join(" ")
       : "You are BerreX Pair Intelligence, a market research assistant. Explain the supplied quote, reported 24-hour move and stated bias in 2-4 concise paragraphs. Clearly distinguish supplied facts from uncertainty. Do not invent indicators, support/resistance, news or live events. Suggest what indicators or macro context the trader could check next. No guaranteed predictions or personalized financial advice.";
@@ -166,10 +167,16 @@ export default {
         const reasons = Array.isArray(trade.reasons)
           ? trade.reasons.map(value => String(value).slice(0, 220)).filter(Boolean).slice(0, 6)
           : [];
+        const rawCommentary = String(trade.commentary || "").trim();
+        const commentary = rawCommentary.replace(/[\\s,.;:!?-]/g, "").length >= 12
+          ? rawCommentary.slice(0, 520)
+          : action === "WAIT"
+            ? "The model returned WAIT. No trade has been recommended from the supplied market data."
+            : "The model generated a setup from the supplied market data. Verify the entry, stop-loss and target against the latest quote before acting.";
 
         return json({
           trade: {
-            commentary: String(trade.commentary || "").slice(0, 520),
+            commentary,
             side,
             action,
             entry: entry || price,
@@ -179,7 +186,7 @@ export default {
             timeframe: String(trade.timeframe || timeframe).slice(0, 24),
             reasons
           },
-          commentary: String(trade.commentary || "").slice(0, 520)
+          commentary
         }, 200, origin);
       } catch (error) {
         return json({
