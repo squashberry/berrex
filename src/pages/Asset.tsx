@@ -81,7 +81,12 @@ export function Asset({ params }: { params: { sym: string } }) {
   const holding = s.holdings.find(h => h.sym === sym);
   const alerts = s.alerts.filter(a => a.sym === sym && !a.firedAt);
 
-  useEffect(() => { void refreshSymbol(sym); }, [sym]);
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden) void refreshSymbol(sym); };
+    void refreshSymbol(sym);
+    const timer = window.setInterval(refresh, 120000);
+    return () => window.clearInterval(timer);
+  }, [sym]);
   const related = useMemo(() => stories(quotes).filter(x => x.sym === sym).slice(0, 1), [sym, quotes]);
   const vol = useMemo(() => getCandles(sym, '1h', 24).reduce((a, c) => a + c.v, 0) * (i.cat === 'forex' ? 1800 : i.cat === 'crypto' ? 900 : 260), [sym]);
   const spreadPips = (q.ask - q.bid) / i.pip;
