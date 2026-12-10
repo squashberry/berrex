@@ -1,0 +1,50 @@
+name: Refresh shared BerreX quotes
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shared-berrex-market-feed
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout app source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Checkout shared-data branch
+        uses: actions/checkout@v4
+        with:
+          ref: market-data
+          path: market-data-branch
+          fetch-depth: 1
+
+      - name: Update all instrument quotes
+        run: node scripts/update-market-snapshot.mjs
+        env:
+          MARKET_API_URL: https://berrex-data.squashberrypay.workers.dev
+          MARKET_SNAPSHOT_FILE: market-data-branch/quotes.json
+
+      - name: Publish the shared snapshot
+        working-directory: market-data-branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add quotes.json
+          if git diff --cached --quiet; then
+            echo "Shared snapshot is unchanged."
+            exit 0
+          fi
+          git commit -m "Refresh shared market snapshot"
+          git push origin HEAD:market-data
