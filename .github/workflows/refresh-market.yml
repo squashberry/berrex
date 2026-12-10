@@ -2,7 +2,7 @@ name: Refresh shared BerreX quotes
 
 on:
   push:
-    branches: [market-data]
+    branches: [main]
     paths:
       - '.refresh-trigger'
   schedule:
