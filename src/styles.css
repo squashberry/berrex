@@ -236,3 +236,10 @@ button.asset-row:active, button.pos-row:active, button.news-row:active, button.e
 .topbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 0 6px; } .topbar-right { display: flex; gap: 10px; align-items: center; } .topbar-logo { display: block; }
 .avatar { border-radius: 50%; display: grid; place-items: center; font-weight: 800; flex: none; box-shadow: 0 0 0 3px var(--card), 0 8px 14px -6px rgba(0, 0, 0, .3); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } .logo-mark, .lc, .logo-trend, .logo-dot, .logo-sheen { animation-duration: 3.6s !important; animation-iteration-count: infinite !important; } }
+
+
+/* ───────── Adsterra placements ───────── */
+.ad-slot { width: 100%; display: grid; justify-items: center; gap: 7px; padding: 10px 8px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); overflow: hidden; }
+.ad-slot-label { display: block; width: 100%; text-align: center; font-size: 9px; line-height: 1; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.ad-slot-frame { width: 100%; max-width: 728px; min-height: 90px; display: grid; place-items: center; overflow: hidden; }
+.ad-slot-frame iframe, .ad-slot-frame img { max-width: 100%; border: 0; }
