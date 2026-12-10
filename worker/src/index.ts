@@ -23,8 +23,151 @@ const MARKET_SYMBOLS = {
   "GOOGL": "GOOGL",
   "MSFT": "MSFT",
   "NVDA": "NVDA",
-  "TSLA": "TSLA"
+  "TSLA": "TSLA",
+  "AUD/JPY": "AUDJPY=X",
+  "CAD/JPY": "CADJPY=X",
+  "CHF/JPY": "CHFJPY=X",
+  "NZD/JPY": "NZDJPY=X",
+  "EUR/CHF": "EURCHF=X",
+  "GBP/CHF": "GBPCHF=X",
+  "EUR/CAD": "EURCAD=X",
+  "EUR/AUD": "EURAUD=X",
+  "EUR/NZD": "EURNZD=X",
+  "GBP/AUD": "GBPAUD=X",
+  "GBP/CAD": "GBPCAD=X",
+  "GBP/NZD": "GBPNZD=X",
+  "AUD/CAD": "AUDCAD=X",
+  "AUD/CHF": "AUDCHF=X",
+  "AUD/NZD": "AUDNZD=X",
+  "NZD/CAD": "NZDCAD=X",
+  "NZD/CHF": "NZDCHF=X",
+  "CAD/CHF": "CADCHF=X",
+  "BCH/USD": "BCH-USD",
+  "LTC/USD": "LTC-USD",
+  "LINK/USD": "LINK-USD",
+  "AVAX/USD": "AVAX-USD",
+  "DOT/USD": "DOT-USD",
+  "TRX/USD": "TRX-USD",
+  "XLM/USD": "XLM-USD",
+  "SHIB/USD": "SHIB-USD",
+  "TON/USD": "TON-USD",
+  "SUI/USD": "SUI-USD",
+  "HBAR/USD": "HBAR-USD",
+  "XMR/USD": "XMR-USD",
+  "ETC/USD": "ETC-USD",
+  "NEAR/USD": "NEAR-USD",
+  "ICP/USD": "ICP-USD",
+  "APT/USD": "APT-USD",
+  "FIL/USD": "FIL-USD",
+  "UNI/USD": "UNI-USD",
+  "AAVE/USD": "AAVE-USD",
+  "ATOM/USD": "ATOM-USD",
+  "CRO/USD": "CRO-USD",
+  "ARB/USD": "ARB-USD",
+  "OP/USD": "OP-USD",
+  "POL/USD": "POL-USD",
+  "PEPE/USD": "PEPE-USD",
+  "BONK/USD": "BONK-USD",
+  "VET/USD": "VET-USD",
+  "ALGO/USD": "ALGO-USD",
+  "GRT/USD": "GRT-USD",
+  "MANA/USD": "MANA-USD",
+  "XPT/USD": "PL=F",
+  "XPD/USD": "PA=F",
+  "META": "META",
+  "NFLX": "NFLX",
+  "AVGO": "AVGO",
+  "JPM": "JPM",
+  "V": "V",
+  "MA": "MA",
+  "COST": "COST",
+  "WMT": "WMT",
+  "ORCL": "ORCL",
+  "CRM": "CRM",
+  "AMD": "AMD",
+  "INTC": "INTC",
+  "QCOM": "QCOM",
+  "CSCO": "CSCO",
+  "IBM": "IBM",
+  "DIS": "DIS",
+  "UBER": "UBER",
+  "PYPL": "PYPL",
+  "COIN": "COIN",
+  "PLTR": "PLTR",
+  "SHOP": "SHOP",
+  "TSM": "TSM",
+  "ASML": "ASML",
+  "MU": "MU",
+  "LLY": "LLY",
+  "NVO": "NVO",
+  "UNH": "UNH",
+  "JNJ": "JNJ",
+  "XOM": "XOM",
+  "CVX": "CVX",
+  "SPY": "SPY",
+  "QQQ": "QQQ",
+  "DIA": "DIA",
+  "IWM": "IWM",
+  "VOO": "VOO",
+  "IVV": "IVV",
+  "VTI": "VTI",
+  "SCHD": "SCHD",
+  "ARKK": "ARKK",
+  "GLD": "GLD",
+  "SLV": "SLV",
+  "TLT": "TLT",
+  "HYG": "HYG",
+  "EEM": "EEM",
+  "EFA": "EFA",
+  "XLF": "XLF",
+  "XLK": "XLK",
+  "XLE": "XLE",
+  "XLV": "XLV",
+  "XLI": "XLI",
+  "XLY": "XLY",
+  "SOXX": "SOXX",
+  "IBIT": "IBIT",
+  "^GSPC": "^GSPC",
+  "^DJI": "^DJI",
+  "^IXIC": "^IXIC",
+  "^NDX": "^NDX",
+  "^RUT": "^RUT",
+  "^VIX": "^VIX",
+  "^FTSE": "^FTSE",
+  "^GDAXI": "^GDAXI",
+  "^FCHI": "^FCHI",
+  "^N225": "^N225",
+  "^HSI": "^HSI",
+  "^STOXX50E": "^STOXX50E",
+  "^AXJO": "^AXJO",
+  "^BSESN": "^BSESN",
+  "^NSEI": "^NSEI",
+  "^KS11": "^KS11",
+  "CL=F": "CL=F",
+  "BZ=F": "BZ=F",
+  "NG=F": "NG=F",
+  "RB=F": "RB=F",
+  "HO=F": "HO=F",
+  "ZC=F": "ZC=F",
+  "ZW=F": "ZW=F",
+  "ZS=F": "ZS=F",
+  "ZM=F": "ZM=F",
+  "ZL=F": "ZL=F",
+  "KC=F": "KC=F",
+  "SB=F": "SB=F",
+  "CC=F": "CC=F",
+  "CT=F": "CT=F",
+  "LE=F": "LE=F",
+  "HE=F": "HE=F",
+  "HG=F": "HG=F",
 };
+const CORE_SYMBOLS = [
+  "EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CAD", "USD/CHF", "NZD/USD",
+  "EUR/GBP", "EUR/JPY", "GBP/JPY", "XAU/USD", "XAG/USD", "BTC/USD", "ETH/USD",
+  "SOL/USD", "XRP/USD", "ADA/USD", "BNB/USD", "DOGE/USD", "AAPL", "AMZN",
+  "GOOGL", "MSFT", "NVDA", "TSLA"
+];
+const MAX_QUOTE_BATCH = 40;
 const FX_CURRENCIES = "USD,EUR,GBP,JPY,AUD,NZD,CAD,CHF,CNY";
 const IMPACTS = "high,medium,low";
 const ALLOWED_ORIGIN = "https://squashberry.github.io";
@@ -148,8 +291,41 @@ function quoteFromChart(sym, result) {
     source: "Yahoo Finance", providerSymbol: meta.symbol || ""
   };
 }
-async function quotesHandler(origin) {
-  const entries = Object.entries(MARKET_SYMBOLS);
+async function quotesHandler(url, origin, ctx) {
+  const raw = url.searchParams.get("symbols");
+  let requested = raw
+    ? [...new Set(raw.split(",").map(value => value.trim()).filter(Boolean))]
+    : CORE_SYMBOLS;
+
+  if (!requested.length) requested = CORE_SYMBOLS;
+  if (requested.length > MAX_QUOTE_BATCH) {
+    return json({ error: "A quote batch can contain at most " + MAX_QUOTE_BATCH + " instruments." }, 400, origin);
+  }
+  const unknown = requested.filter(sym => !Object.prototype.hasOwnProperty.call(MARKET_SYMBOLS, sym));
+  if (unknown.length) return json({ error: "Unknown instrument symbol(s)", unknown }, 400, origin);
+
+  // Cache the completed batch, not every provider symbol separately. This keeps
+  // Cache API overhead constant and leaves the Free-plan external subrequest
+  // budget for up to 40 Yahoo chart requests.
+  const cacheUrl = new URL(url.pathname + url.search, url.origin);
+  const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
+  let edgeCache = null;
+  try {
+    if (typeof caches !== "undefined" && caches.default) {
+      edgeCache = caches.default;
+      const cached = await edgeCache.match(cacheKey);
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set("Access-Control-Allow-Origin", origin || ALLOWED_ORIGIN);
+        headers.set("Vary", "Origin");
+        return new Response(cached.body, { status: cached.status, statusText: cached.statusText, headers });
+      }
+    }
+  } catch (_) {
+    edgeCache = null;
+  }
+
+  const entries = requested.map(sym => [sym, MARKET_SYMBOLS[sym]]);
   const rows = await mapLimit(entries, 5, async ([sym, ticker]) => {
     try {
       const result = await yahooChart(ticker, "5d", "5m");
@@ -161,7 +337,15 @@ async function quotesHandler(origin) {
   const quotes = rows.filter(row => row && row.quote).map(row => row.quote);
   const failures = rows.filter(row => row && row.error).map(row => ({ message: row.error, symbol: row.sym }));
   if (!quotes.length) return json({ error: "Live market provider is unavailable", failures }, 502, origin);
-  return json({ source: "Yahoo Finance", asOf: Date.now(), quotes, failures }, 200, origin, 15);
+  const response = json({
+    source: "Yahoo Finance", asOf: Date.now(), requested: requested.length, returned: quotes.length,
+    quotes, failures
+  }, 200, origin, 90);
+
+  if (edgeCache) {
+    try { ctx?.waitUntil(edgeCache.put(cacheKey, response.clone())); } catch (_) { /* browser cache remains available */ }
+  }
+  return response;
 }
 function aggregateCandles(rows, bucketMs) {
   const out = [];
@@ -274,14 +458,14 @@ async function calendarHandler(origin) {
   }, 200, origin, 900);
 }
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405, origin);
     try {
-      if (url.pathname === "/" || url.pathname === "/health") return json({ ok: true, service: "berrex-data", provider: "Yahoo Finance", news: "ForexLive", calendar: "ShowMyTrades" }, 200, origin, 30);
-      if (url.pathname === "/quotes") return await quotesHandler(origin);
+      if (url.pathname === "/" || url.pathname === "/health") return json({ ok: true, service: "berrex-data", provider: "Yahoo Finance", instruments: Object.keys(MARKET_SYMBOLS).length, coreInstruments: CORE_SYMBOLS.length, maxQuoteBatch: MAX_QUOTE_BATCH, news: "ForexLive", calendar: "ShowMyTrades" }, 200, origin, 30);
+      if (url.pathname === "/quotes") return await quotesHandler(url, origin, ctx);
       if (url.pathname === "/candles") return await candlesHandler(url, origin);
       if (url.pathname === "/news") return await newsHandler(origin);
       if (url.pathname === "/calendar") return await calendarHandler(origin);
