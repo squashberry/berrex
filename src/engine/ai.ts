@@ -66,6 +66,7 @@ export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisRes
     body: JSON.stringify({
       task: 'trade-analysis',
       symbol: req.sym,
+      timeframe: req.tf,
       price: quote.price,
       bid: quote.bid,
       ask: quote.ask,
