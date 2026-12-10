@@ -103,7 +103,7 @@ export function AreaChart({ series, up = true, height = 230, onScrub, fmt, tone 
         <rect width={w} height={height} fill={`url(#p${id})`} mask={`url(#m${id})`} opacity=".5" />
         {area && <path d={area} fill={`url(#f${id})`} />}
         {line && <path className="area-line" d={line} fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" />}
-        {!line && <circle cx={px} cy={py} r="4" fill={color} />
+        {!line && <circle cx={px} cy={py} r="4" fill={color} />}
         <line x1={px} x2={px} y1={pad.t - 10} y2={height - pad.b} stroke={color} strokeDasharray="3 4" opacity=".7" />
         <circle cx={px} cy={py} r="11" fill={color} opacity=".18" className="pulse-ring" />
         <circle cx={px} cy={py} r="6.5" fill="#fff" stroke={color} strokeWidth="3.4" />
