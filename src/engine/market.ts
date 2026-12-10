@@ -28,17 +28,15 @@ export type Candle = { t: number; o: number; h: number; l: number; c: number; v:
 export type TF = '1m' | '5m' | '15m' | '1h' | '4h' | '1d';
 
 const API = 'https://berrex-data.squashberrypay.workers.dev';
+const SNAPSHOT_URL = 'https://raw.githubusercontent.com/squashberry/berrex/market-data/quotes.json';
+const SHARED_SNAPSHOT_REFRESH_MS = 60 * 1000;
 const TF_MS: Record<TF, number> = { '1m': 60000, '5m': 300000, '15m': 900000, '1h': 3600000, '4h': 14400000, '1d': 86400000 };
 const listeners = new Set<() => void>();
 const candleCache = new Map<string, Candle[]>();
 const candleRequests = new Map<string, Promise<Candle[]>>();
 const candleRetryAt = new Map<string, number>();
-const quoteFetchedAt = new Map<string, number>();
 const quoteBatchRequests = new Map<string, Promise<void>>();
-const QUOTE_BATCH_LIMIT = 40;
-const QUOTE_REFRESH_MS = 2 * 60 * 1000;
-const CORE_REFRESH_MS = 5 * 60 * 1000;
-let lastCoreFetchAt = 0;
+let lastSnapshotFetchAt = 0;
 
 function initialQuote(i: (typeof INSTRUMENTS)[number]): Quote {
   return {
@@ -116,7 +114,6 @@ function acceptQuoteResponse(body: any) {
       ts: Number(row.ts) || Number(body.asOf) || Date.now(), live: true,
     };
     next[sym] = quote;
-    quoteFetchedAt.set(sym, fetchedAt);
     updateCachedCandles(sym, quote);
     received++;
   }
@@ -130,27 +127,27 @@ function acceptQuoteResponse(body: any) {
   emit();
 }
 
-async function requestQuoteBatch(symbols?: string[], force = false): Promise<void> {
-  const normalised = symbols ? [...new Set(symbols.filter(sym => Boolean(BY_SYM[sym])))].sort() : undefined;
-  if (symbols && !normalised?.length) return;
-  const key = normalised ? normalised.join(',') : '__core__';
-  const now = Date.now();
-  if (!force) {
-    if (!normalised && now - lastCoreFetchAt < CORE_REFRESH_MS) return;
-    if (normalised && normalised.every(sym => now - (quoteFetchedAt.get(sym) ?? 0) < QUOTE_REFRESH_MS)) return;
-  }
+async function requestQuoteBatch(_symbols?: string[], force = false): Promise<void> {
+  if (!force && Date.now() - lastSnapshotFetchAt < SHARED_SNAPSHOT_REFRESH_MS) return;
+  const key = '__shared_snapshot__';
   const pending = quoteBatchRequests.get(key);
   if (pending) return pending;
 
   const task = (async () => {
     try {
-      const url = new URL(API + '/quotes');
-      if (normalised) url.searchParams.set('symbols', normalised.join(','));
-      const response = await fetch(url.toString(), { headers: { Accept: 'application/json' }, cache: 'default' });
+      // All visitors read the same centrally refreshed 161-instrument file.
+      // A minute-sized cache key lets the CDN reuse one copy for everyone
+      // during that minute while avoiding a long browser-side stale cache.
+      const url = new URL(SNAPSHOT_URL);
+      url.searchParams.set('v', String(Math.floor(Date.now() / 60000)));
+      const response = await fetch(url.toString(), {
+        headers: { Accept: 'application/json' },
+        cache: 'default',
+      });
       const body = await response.json();
-      if (!response.ok) throw new Error(body?.error || `Market feed returned HTTP ${response.status}`);
+      if (!response.ok) throw new Error(body?.error || `Shared market feed returned HTTP ${response.status}`);
       acceptQuoteResponse(body);
-      if (!normalised) lastCoreFetchAt = Date.now();
+      lastSnapshotFetchAt = Date.now();
     } catch (error) {
       snapshot = {
         ...snapshot,
@@ -169,20 +166,14 @@ async function refreshQuotes() {
   return requestQuoteBatch(undefined, false);
 }
 
-/** Load only the selected category or watchlist symbols, in provider-safe batches. */
-export async function refreshSymbols(symbols: string[]) {
-  const now = Date.now();
-  const due = [...new Set(symbols)].filter(sym =>
-    Boolean(BY_SYM[sym]) && now - (quoteFetchedAt.get(sym) ?? 0) >= QUOTE_REFRESH_MS
-  );
-  for (let i = 0; i < due.length; i += QUOTE_BATCH_LIMIT) {
-    await requestQuoteBatch(due.slice(i, i + QUOTE_BATCH_LIMIT));
-  }
+/** Categories and detail pages now read from the same shared all-market snapshot. */
+export async function refreshSymbols(_symbols: string[]) {
+  return requestQuoteBatch();
 }
 
-/** Load a quote when an instrument is opened, rather than polling the entire catalogue. */
-export async function refreshSymbol(sym: string) {
-  return refreshSymbols([sym]);
+/** The full catalogue is refreshed centrally; this remains for existing callers. */
+export async function refreshSymbol(_sym: string) {
+  return requestQuoteBatch();
 }
 
 let started = false;
@@ -191,10 +182,10 @@ function startMarketFeed() {
   started = true;
   void refreshQuotes();
   window.setInterval(() => {
-    if (!document.hidden && Date.now() - lastCoreFetchAt >= CORE_REFRESH_MS) void refreshQuotes();
-  }, 30000);
+    if (!document.hidden && Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
+  }, 15000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && Date.now() - lastCoreFetchAt >= CORE_REFRESH_MS) void refreshQuotes();
+    if (!document.hidden && Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
   });
 }
 startMarketFeed();
