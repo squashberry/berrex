@@ -181,6 +181,7 @@ export async function loadCandles(sym: string, tf: TF, count = 120): Promise<Can
       if (!candles.length) throw new Error('No historical candles are available for this market and timeframe.');
       candleCache.set(key, candles.slice(-400));
       candleRetryAt.delete(key);
+      snapshot = { ...snapshot, tick: snapshot.tick + 1 };
       emit();
       return candles.slice(-count);
     } catch (error) {
