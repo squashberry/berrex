@@ -21,9 +21,12 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
   const open = (sym: string) => nav.push(demo ? 'dasset' : 'asset', { sym });
 
   useEffect(() => {
-    if (demo || cat === 'all' || cat === 'watch') return;
-    void market.refreshSymbols(INSTRUMENTS.filter(i => i.cat === cat).map(i => i.sym));
-  }, [demo, cat]);
+    if (demo || cat === 'all') return;
+    const symbols = cat === 'watch'
+      ? INSTRUMENTS.filter(i => s.watch.includes(i.sym)).map(i => i.sym)
+      : INSTRUMENTS.filter(i => i.cat === cat).map(i => i.sym);
+    void market.refreshSymbols(symbols);
+  }, [demo, cat, s.watch]);
 
   useEffect(() => {
     if (demo) return;
