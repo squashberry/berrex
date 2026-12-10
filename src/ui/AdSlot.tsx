@@ -30,13 +30,14 @@ export function AdSlot({ slot }: { slot: AdSlotName }) {
     const host = document.getElementById(containerId);
     if (!host) return;
 
+    // Match Adsterra's supplied embed order: script first, then container.
     const script = document.createElement('script');
     script.async = true;
     script.setAttribute('fetchpriority', 'high');
     script.src = scriptUrl.startsWith('//') ? 'https:' + scriptUrl : scriptUrl;
     script.setAttribute('data-cfasync', 'false');
     script.dataset.berrexAdsterra = slot;
-    host.after(script);
+    host.before(script);
 
     return () => {
       script.remove();
