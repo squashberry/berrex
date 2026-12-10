@@ -1,16 +1,9 @@
 import { BY_SYM } from './instruments';
-import { getCandles, useMarket, type TF } from './market';
-import { analyse, insight } from './ta';
+import { getCandles, loadCandles, market, useMarket, type TF } from './market';
+import { analyse } from './ta';
 import { createStore } from '../store/create';
 
-/* ─────────────────────────────────────────────────────────────
-   AI ANALYSIS · integration seam
-   The UI only talks to `requestAnalysis`. Replace its body with a
-   call to your own model / endpoint and return an `AnalysisResult`.
-   The built-in version is a PLACEHOLDER built from the app's simple
-   rules-based indicators so the screens have something to show; the
-   UI labels it "Preview" while `source === 'placeholder'`.
-   ───────────────────────────────────────────────────────────── */
+const AI_ENDPOINT = 'https://berrex-ai.squashberrypay.workers.dev/ai';
 
 export type AiTF = Extract<TF, '15m' | '1h' | '4h' | '1d'>;
 export const AI_TFS: { id: AiTF; label: string }[] = [
@@ -21,86 +14,147 @@ export type AnalysisRequest = {
   sym: string;
   tf: AiTF;
   price: number;
-  /** last N candles so your model gets the same data the user is looking at */
   candles: { t: number; o: number; h: number; l: number; c: number; v: number }[];
   signal?: AbortSignal;
 };
-
 export type Bias = 'bullish' | 'bearish' | 'neutral';
 export type Action = 'buy' | 'sell' | 'wait';
 export type AnalysisResult = {
   source: 'placeholder' | 'model';
   sym: string; tf: AiTF; at: number;
-  /** the explicit call: BUY NOW / SELL NOW / WAIT */
   action: Action;
   bias: Bias;
-  /** 0–100 · how strongly the signals agree */
   strength: number;
   headline: string;
   summary: string;
-  /** epoch ms: signal is considered stale after this */
   validUntil: number;
-  /** expected holding window, e.g. "5–15 min" */
   window: string;
-  /** reward ÷ risk, e.g. 2.5 means 1 : 2.5 */
   rr: number;
   levels: { entry: number; stopLoss: number; takeProfit: number; takeProfit2?: number; support: number; resistance: number };
-  /** what each timeframe says (optional, shown as an alignment strip) */
   mtf?: { tf: AiTF; bias: Bias }[];
   scenarios: { bull: string; bear: string };
-  /** numbered reasons shown under "Why this setup" */
   reasons: string[];
   factors: { label: string; detail: string; tone: 'up' | 'down' | 'flat' }[];
   risks: string[];
 };
 
-export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisResult> {
-  // ▼▼▼ REPLACE THIS BLOCK WITH YOUR MODEL CALL ▼▼▼
-  // const res = await fetch('/api/analyse', { method: 'POST', body: JSON.stringify(req), signal: req.signal });
-  // return (await res.json()) as AnalysisResult;
-  await new Promise(r => setTimeout(r, 2800));
-  if (req.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-  return placeholder(req);
-  // ▲▲▲ ───────────────────────────────────────────────── ▲▲▲
-}
-
 const VALID_MIN: Record<AiTF, number> = { '15m': 5, '1h': 15, '4h': 30, '1d': 60 };
 const WINDOW: Record<AiTF, string> = { '15m': '5–15 min', '1h': '30–90 min', '4h': '2–8 hours', '1d': '1–3 days' };
-const biasOf = (score: number): Bias => (score > 0.15 ? 'bullish' : score < -0.15 ? 'bearish' : 'neutral');
 
-function placeholder({ sym, tf, price, candles }: AnalysisRequest): AnalysisResult {
-  const i = BY_SYM[sym];
-  const ta = analyse(sym, candles);
-  const bias = biasOf(ta.score);
-  const action: Action = ta.score > 0.3 ? 'buy' : ta.score < -0.3 ? 'sell' : 'wait';
-  const hi = Math.max(...candles.slice(-40).map(c => c.h)), lo = Math.min(...candles.slice(-40).map(c => c.l));
-  const atr = ta.atr || price * 0.003;
-  const dir = action === 'sell' ? -1 : 1;
-  const r = (n: number) => Number(n.toFixed(i.digits));
-  const risk = atr * 1.4, reward = atr * 3;
-  const mtf = AI_TFS.map(t => ({ tf: t.id, bias: t.id === tf ? bias : biasOf(analyse(sym, getCandles(sym, t.id, 120)).score) }));
-  const up = ta.rows.filter(x => x.verdict === 'buy').length, down = ta.rows.filter(x => x.verdict === 'sell').length;
+function finitePositive(value: unknown): number | null {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : null;
+}
+function biasFromScore(score: number): Bias {
+  return score > 0.15 ? 'bullish' : score < -0.15 ? 'bearish' : 'neutral';
+}
+
+export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisResult> {
+  if (req.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  const quote = market.get().quotes[req.sym];
+  if (!quote?.live || quote.price <= 0) throw new Error('Live market data is not available for this instrument yet.');
+
+  const candles = await loadCandles(req.sym, req.tf, 120);
+  if (req.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  if (candles.length < 20) throw new Error('Not enough real candle history is available to analyse this timeframe.');
+
+  const technical = analyse(req.sym, candles);
+  const response = await fetch(AI_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    signal: req.signal,
+    body: JSON.stringify({
+      task: 'trade-analysis',
+      symbol: req.sym,
+      price: quote.price,
+      bid: quote.bid,
+      ask: quote.ask,
+      change24h: quote.change,
+      bias: technical.signal,
+      recentPrices: candles.slice(-20).map(c => c.c),
+      timestamp: quote.ts,
+    }),
+  });
+  let body: any;
+  try { body = await response.json(); }
+  catch { throw new Error('Cloudflare AI returned an unreadable response.'); }
+  if (!response.ok) throw new Error(body?.error || body?.detail || `Cloudflare AI returned HTTP ${response.status}`);
+
+  const trade = body?.trade;
+  if (!trade || !['BUY', 'SELL'].includes(String(trade.side).toUpperCase()) ||
+      !['TRADE_NOW', 'WAIT'].includes(String(trade.action).toUpperCase())) {
+    throw new Error('Cloudflare AI did not return a valid trade decision.');
+  }
+  const action: Action = String(trade.action).toUpperCase() === 'WAIT'
+    ? 'wait' : String(trade.side).toUpperCase() === 'BUY' ? 'buy' : 'sell';
+  const side = String(trade.side).toUpperCase();
+  const instrument = BY_SYM[req.sym];
+  const current = quote.price;
+  const entry = finitePositive(trade.entry) ?? current;
+  const stopLoss = finitePositive(trade.stopLoss) ?? current;
+  const takeProfit = finitePositive(trade.takeProfit) ?? current;
+  if (action !== 'wait') {
+    const validBuy = side === 'BUY' && stopLoss < entry && entry < takeProfit;
+    const validSell = side === 'SELL' && takeProfit < entry && entry < stopLoss;
+    if (!validBuy && !validSell) throw new Error('Cloudflare AI returned invalid entry, stop-loss or take-profit levels. Please run the analysis again.');
+  }
+
+  const recent = candles.slice(-40);
+  const support = Math.min(...recent.map(c => c.l));
+  const resistance = Math.max(...recent.map(c => c.h));
+  const risk = Math.abs(entry - stopLoss);
+  const reward = Math.abs(takeProfit - entry);
+  const rr = risk > 0 ? Number((reward / risk).toFixed(2)) : 0;
+  const confidence = Math.max(0, Math.min(100, Number(trade.confidence) || 0));
+  const at = Date.now();
+  const round = (value: number) => Number(value.toFixed(instrument.digits));
+  const bias: Bias = action === 'wait' ? biasFromScore(technical.score) : action === 'buy' ? 'bullish' : 'bearish';
+  const reasons = Array.isArray(trade.reasons)
+    ? trade.reasons.map((item: unknown) => String(item)).filter(Boolean).slice(0, 6)
+    : [];
+  if (!reasons.length) reasons.push('Cloudflare AI did not provide supporting reasons for this decision.');
+  const factors = technical.rows.map(row => ({
+    label: row.name,
+    detail: row.value,
+    tone: row.verdict === 'buy' ? 'up' as const : row.verdict === 'sell' ? 'down' as const : 'flat' as const,
+  }));
+  const commentary = String(body.commentary || trade.commentary || '').trim();
+  const windowText = String(trade.timeframe || WINDOW[req.tf]);
+  const headline = action === 'buy' ? `AI sees a potential buy on ${req.tf}`
+    : action === 'sell' ? `AI sees a potential sell on ${req.tf}`
+      : `AI recommends waiting on ${req.tf}`;
+
   return {
-    source: 'placeholder', sym, tf, at: Date.now(), action, bias,
-    strength: Math.round(42 + Math.min(Math.abs(ta.score), 1) * 50),
-    validUntil: Date.now() + VALID_MIN[tf] * 60000,
-    window: WINDOW[tf], rr: Number((reward / risk).toFixed(1)),
-    headline: action === 'buy' ? `Buy setup on ${tf}` : action === 'sell' ? `Sell setup on ${tf}` : `No clean setup on ${tf}`,
-    summary: insight(sym, ta, ((price / (candles[0]?.o || price)) - 1) * 100),
-    levels: { entry: r(price), stopLoss: r(price - dir * risk), takeProfit: r(price + dir * reward), takeProfit2: r(price + dir * reward * 1.6), support: r(lo), resistance: r(hi) },
-    mtf,
-    scenarios: {
-      bull: `A close above ${r(hi)} would open room toward ${r(hi + atr * 2)} as momentum builds.`,
-      bear: `A slip under ${r(lo)} would weaken the structure and could extend toward ${r(lo - atr * 2)}.`,
+    source: 'model',
+    sym: req.sym,
+    tf: req.tf,
+    at,
+    action,
+    bias,
+    strength: confidence,
+    headline,
+    summary: commentary || 'The model returned a trade decision without additional commentary.',
+    validUntil: at + VALID_MIN[req.tf] * 60000,
+    window: windowText,
+    rr,
+    levels: {
+      entry: round(entry),
+      stopLoss: round(stopLoss),
+      takeProfit: round(takeProfit),
+      support: round(support),
+      resistance: round(resistance),
     },
-    reasons: [
-      `${up} of ${ta.rows.length} indicators lean up, ${down} lean down.`,
-      ta.macd.hist >= 0 ? 'Momentum (MACD) is positive.' : 'Momentum (MACD) is negative.',
-      `RSI is ${ta.rsi.toFixed(0)}, ${ta.rsi > 68 ? 'stretched' : ta.rsi < 32 ? 'washed out' : 'in a healthy zone'}.`,
-      'Check spread and scheduled news before acting.',
+    scenarios: {
+      bull: `A sustained move above ${round(resistance)} would strengthen the upside case. Wait for confirmation from the live chart.`,
+      bear: `A sustained move below ${round(support)} would weaken the structure. Reassess the setup if that level breaks.`,
+    },
+    reasons,
+    factors,
+    risks: [
+      'AI analysis is probabilistic and can be wrong.',
+      'Re-check the latest quote, spread and scheduled macro events before acting.',
+      'A signal can become stale before its displayed validity period ends.',
     ],
-    factors: ta.rows.slice(0, 5).map(x => ({ label: x.name, detail: x.value, tone: x.verdict === 'buy' ? 'up' : x.verdict === 'sell' ? 'down' : 'flat' })),
-    risks: ['Simulated prices, for education only', 'Scheduled news can invalidate any technical read', 'Never risk more than you can afford to lose'],
   };
 }
 
@@ -109,7 +163,7 @@ export const aiState = createStore<{ sym: string; tf: AiTF }>(null, { sym: 'EUR/
 export const useAiState = () => aiState.use();
 const cache = new Map<string, AnalysisResult>();
 export const cachedAnalysis = (sym: string, tf: AiTF) => cache.get(`${sym}|${tf}`);
-export const rememberAnalysis = (r: AnalysisResult) => { cache.set(`${r.sym}|${r.tf}`, r); };
+export const rememberAnalysis = (result: AnalysisResult) => { cache.set(`${result.sym}|${result.tf}`, result); };
 export const forgetAnalysis = (sym: string, tf: AiTF) => { cache.delete(`${sym}|${tf}`); };
 
 export function buildRequest(sym: string, tf: AiTF, signal?: AbortSignal): AnalysisRequest {
