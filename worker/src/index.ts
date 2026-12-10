@@ -43,24 +43,38 @@ function json(data, status = 200, origin = "", cacheSeconds = 0) {
   if (cacheSeconds > 0) headers["Cache-Control"] = "public, max-age=" + cacheSeconds;
   return new Response(JSON.stringify(data), { status, headers });
 }
+const responseCache = new Map();
 async function cachedFetch(url, ttl = 30) {
-  const request = new Request(url, {
+  const key = String(url);
+  const now = Date.now();
+  const hit = responseCache.get(key);
+  if (hit && hit.expiresAt > now) {
+    return new Response(hit.body, { status: hit.status, headers: hit.headers });
+  }
+
+  const request = new Request(key, {
     headers: {
       "Accept": "application/json, application/rss+xml, application/xml, text/xml",
       "User-Agent": "Mozilla/5.0 (compatible; BerreX/2.0; +https://squashberry.github.io/berrex/)"
     }
   });
-  const cache = caches.default;
-  const hit = await cache.match(request);
-  if (hit) return hit;
   const response = await fetch(request);
-  if (response.ok) {
-    const copy = new Response(response.body, response);
-    copy.headers.set("Cache-Control", "public, max-age=" + ttl);
-    await cache.put(request, copy.clone());
-    return copy;
+  if (!response.ok) return response;
+
+  const body = await response.text();
+  const headers = {};
+  const contentType = response.headers.get("content-type");
+  if (contentType) headers["Content-Type"] = contentType;
+  headers["Cache-Control"] = "public, max-age=" + ttl;
+  const cached = { body, status: response.status, headers, expiresAt: now + ttl * 1000 };
+  responseCache.set(key, cached);
+  if (responseCache.size > 300) {
+    for (const [cacheKey, value] of responseCache) {
+      if (value.expiresAt <= now || responseCache.size > 280) responseCache.delete(cacheKey);
+      if (responseCache.size <= 280) break;
+    }
   }
-  return response;
+  return new Response(body, { status: response.status, headers });
 }
 function number(value) {
   const n = Number(value);
@@ -82,12 +96,7 @@ function yahooUrl(symbol, range, interval) {
   return url.toString();
 }
 async function yahooChart(symbol, range, interval) {
-  let response = await cachedFetch(yahooUrl(symbol, range, interval), 30);
-  if (!response.ok) {
-    const alternate = "https://query2.finance.yahoo.com/v8/finance/chart/" +
-      encodeURIComponent(symbol) + "?range=" + encodeURIComponent(range) + "&interval=" + encodeURIComponent(interval);
-    response = await cachedFetch(alternate, 30);
-  }
+  const response = await cachedFetch(yahooUrl(symbol, range, interval), 30);
   if (!response.ok) throw new Error("Yahoo Finance returned HTTP " + response.status + " for " + symbol);
   const body = await response.json();
   const result = body && body.chart && body.chart.result && body.chart.result[0];
@@ -142,11 +151,15 @@ function quoteFromChart(sym, result) {
 async function quotesHandler(origin) {
   const entries = Object.entries(MARKET_SYMBOLS);
   const rows = await mapLimit(entries, 5, async ([sym, ticker]) => {
-    const result = await yahooChart(ticker, "5d", "5m");
-    return quoteFromChart(sym, result);
+    try {
+      const result = await yahooChart(ticker, "5d", "5m");
+      return { quote: quoteFromChart(sym, result) };
+    } catch (error) {
+      return { sym, error: error instanceof Error ? error.message : String(error) };
+    }
   });
-  const quotes = rows.filter(row => row && !row.error);
-  const failures = rows.filter(row => row && row.error).map((row, index) => ({ message: row.error, symbol: entries[index] && entries[index][0] }));
+  const quotes = rows.filter(row => row && row.quote).map(row => row.quote);
+  const failures = rows.filter(row => row && row.error).map(row => ({ message: row.error, symbol: row.sym }));
   if (!quotes.length) return json({ error: "Live market provider is unavailable", failures }, 502, origin);
   return json({ source: "Yahoo Finance", asOf: Date.now(), quotes, failures }, 200, origin, 15);
 }
