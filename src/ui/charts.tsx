@@ -50,7 +50,7 @@ export function Sparkline({ data, up, w = 60, h = 30, fill = true, stroke = 1.8 
       </defs>
       {fill && area && <path d={area} fill={`url(#${id})`} />}
       {d && <path d={d} fill="none" stroke={c} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />}
-      {single && <circle cx={single[0]} cy={single[1]} r={Math.max(1.5, stroke)} fill={c} />
+      {single && <circle cx={single[0]} cy={single[1]} r={Math.max(1.5, stroke)} fill={c} />}
     </svg>
   );
 }
