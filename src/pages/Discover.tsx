@@ -3,6 +3,7 @@ import { AssetIcon, Button, Chips, Empty, PageHeader, SectionHead, Segmented, De
 import { Icon, type IconName } from '../lib/icons';
 import { useWidth } from '../ui/charts';
 import { calendar, LESSONS, stories } from '../engine/content';
+import { useLiveData } from '../engine/live';
 import { BY_SYM, INSTRUMENTS } from '../engine/instruments';
 import { fmtPrice, getSeries, toUsd, useMarket, RANGES, type Range } from '../engine/market';
 import { nav } from '../store/nav';
@@ -12,7 +13,8 @@ import { clock, dayLabel, usd, ago } from '../lib/fmt';
 /* ───────── News ───────── */
 export function News() {
   const { quotes } = useMarket();
-  const all = useMemo(() => stories(quotes), [quotes]);
+  const live = useLiveData();
+  const all = useMemo(() => stories(), [quotes, live.newsUpdatedAt]);
   const [tag, setTag] = useState('All');
   const tags = ['All', ...Array.from(new Set(all.map(s => s.tag)))];
   const list = all.filter(s => tag === 'All' || s.tag === tag);
@@ -54,7 +56,8 @@ function Countdown({ ts }: { ts: number }) {
 export function Calendar() {
   const [impact, setImpact] = useState('All');
   const [ccy, setCcy] = useState('All');
-  const events = useMemo(() => calendar(), []);
+  const live = useLiveData();
+  const events = useMemo(() => calendar(), [live.calendarUpdatedAt]);
   const next = events.find(e => e.impact === 'High' && e.ts > Date.now());
   const list = events.filter(e => (impact === 'All' || e.impact === impact) && (ccy === 'All' || e.ccy === ccy));
   const groups = list.reduce<Record<string, typeof list>>((a, e) => { (a[dayLabel(e.ts)] ??= []).push(e); return a; }, {});
