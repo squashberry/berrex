@@ -5,6 +5,7 @@ import { Avatar } from '../ui/shared';
 import { BY_SYM, INSTRUMENTS } from '../engine/instruments';
 import { fmtPrice, toUsd, useMarket, market } from '../engine/market';
 import { stories, TIPS } from '../engine/content';
+import { useLiveData } from '../engine/live';
 import { nav, useNav, type SortKey } from '../store/nav';
 import { settings, useSettings, addAlert, savePlan, AVATARS } from '../store/settings';
 import { closeAll, cancelPending, resetDemo } from '../store/demo';
@@ -194,7 +195,8 @@ export function AvatarSheet({ close }: P) {
 /* ───────── News reader ───────── */
 export function NewsSheet({ params, close }: P) {
   const { quotes } = useMarket();
-  const s = useMemo(() => stories(quotes).find(x => x.id === params.id), [params.id, quotes]);
+  const live = useLiveData();
+  const s = useMemo(() => stories().find(x => x.id === params.id), [params.id, quotes, live.newsUpdatedAt]);
   if (!s) return <div className="sheet-body full"><SheetHead title="Story" onClose={close} /><Empty icon="news" title="Story expired" text="Headlines refresh with the market." /></div>;
   return (
     <div className="sheet-body full">
