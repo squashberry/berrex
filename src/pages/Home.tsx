@@ -55,6 +55,13 @@ function PromoCarousel() {
   const { d, acct } = useAccount();
   return (
     <div className="promo-scroll">
+      <button className="promo ink" onClick={() => nav.push('analyse')}>
+        <span className="promo-badge"><Icon name="sparkle" size={12} sw={2.6} /> NEW · AI</span>
+        <b>AI Analyse any market</b>
+        <small>Bias, levels and scenarios in seconds</small>
+        <span className="promo-go"><Icon name="chevR" size={18} sw={2.8} /></span>
+        <i className="shine" />
+      </button>
       <button className="promo yellow" onClick={() => nav.switchMode('demo')}>
         <span className="promo-badge"><i className="live-dot" /> DEMO ARENA</span>
         <b>Practice with virtual {usd(d.start, 0)}</b>

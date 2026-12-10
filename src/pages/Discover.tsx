@@ -156,6 +156,7 @@ export function Lesson({ params }: { params: { id: string } }) {
 
 /* ───────── Tools hub ───────── */
 const TOOLS: { id: string; title: string; sub: string; icon: IconName; go: () => void; tone?: string }[] = [
+  { id: 'ai', title: 'AI Analyse', sub: 'Instant read on any market', icon: 'sparkle', go: () => nav.push('analyse'), tone: 'y' },
   { id: 'risk', title: 'Risk calculator', sub: 'Size, pip value, margin', icon: 'calc', go: () => nav.push('risk'), tone: 'y' },
   { id: 'conv', title: 'Converter', sub: 'Any currency pair', icon: 'swap', go: () => nav.sheet('converter') },
   { id: 'heat', title: 'Heatmap', sub: 'Strength at a glance', icon: 'grid', go: () => nav.push('heatmap') },

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { AiEntry } from './Analyse';
 import { Icon } from '../lib/icons';
 import { AssetIcon, Delta, LivePrice, PageHeader, Segmented, Chips, Stat, Button, SectionHead } from '../ui/kit';
 import { AreaChart, CandleChart, Gauge } from '../ui/charts';
@@ -104,6 +105,7 @@ export function Asset({ params }: { params: { sym: string } }) {
         <Stat label={i.mcap ? 'Market cap' : 'Contract'} value={i.mcap ?? `${i.lotSize.toLocaleString()} ${i.base}`} />
       </div>
 
+      <AiEntry sym={sym} />
       <TechCard sym={sym} />
 
       {holding && (
