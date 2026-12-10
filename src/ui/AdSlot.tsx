@@ -32,6 +32,7 @@ export function AdSlot({ slot }: { slot: AdSlotName }) {
 
     const script = document.createElement('script');
     script.async = true;
+    script.setAttribute('fetchpriority', 'high');
     script.src = scriptUrl.startsWith('//') ? 'https:' + scriptUrl : scriptUrl;
     script.setAttribute('data-cfasync', 'false');
     script.dataset.berrexAdsterra = slot;
