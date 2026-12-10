@@ -1,4 +1,5 @@
 import { INSTRUMENTS } from './instruments';
+import type { Quote } from './market';
 import { liveContent } from './live';
 
 export type Story = {
@@ -15,7 +16,7 @@ export type Story = {
 };
 
 /** Maps the provider's actual headlines into the existing story model used by the current screens. */
-export function stories(): Story[] {
+export function stories(_quotes?: Record<string, Quote>): Story[] {
   const now = Date.now();
   return liveContent.get().news.map(item => {
     const currencies = item.currency.split(',').map(value => value.trim()).filter(Boolean);
