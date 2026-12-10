@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { BY_SYM, INSTRUMENTS, type Instrument } from './instruments';
+import { BY_SYM, INSTRUMENTS } from './instruments';
 
 export type Quote = {
   sym: string;
@@ -7,184 +7,179 @@ export type Quote = {
   bid: number;
   ask: number;
   open24: number;
-  change: number; // percent vs open24
+  change: number;
   high24: number;
   low24: number;
   spark: number[];
   dir: 1 | -1 | 0;
   ts: number;
+  live: boolean;
 };
-export type Market = { quotes: Record<string, Quote>; tick: number; ts: number };
+export type MarketStatus = 'loading' | 'live' | 'error';
+export type Market = {
+  quotes: Record<string, Quote>;
+  tick: number;
+  ts: number;
+  status: MarketStatus;
+  provider: string;
+  error?: string;
+};
 export type Candle = { t: number; o: number; h: number; l: number; c: number; v: number };
 export type TF = '1m' | '5m' | '15m' | '1h' | '4h' | '1d';
 
-const TF_MS: Record<TF, number> = { '1m': 6e4, '5m': 3e5, '15m': 9e5, '1h': 36e5, '4h': 144e5, '1d': 864e5 };
-
-function hash(s: string) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-function rng(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-const gauss = (r: () => number) => Math.sqrt(-2 * Math.log(r() || 1e-9)) * Math.cos(2 * Math.PI * r());
-
-const anchors: Record<string, number> = {};
-const state: Record<string, Quote> = {};
-const lastCandle: Record<string, { bucketStart: number }> = {};
-
-function spread(i: Instrument) { return i.spreadPips * i.pip; }
-
-function initQuote(i: Instrument): Quote {
-  const r = rng(hash(i.sym));
-  const dayMove = gauss(r) * i.vol * 0.7;
-  const start = i.price * (1 + gauss(r) * i.vol * 0.25);
-  const open24 = start / (1 + dayMove);
-  anchors[i.sym] = start;
-  const spark: number[] = [];
-  let p = start;
-  const back: number[] = [];
-  for (let k = 0; k < 48; k++) { back.push(p); p = p / (1 + gauss(r) * i.vol * 0.06); }
-  back.reverse();
-  spark.push(...back);
-  const hi = Math.max(...spark, open24);
-  const lo = Math.min(...spark, open24);
-  const sp = spread(i);
-  return { sym: i.sym, price: start, bid: start - sp / 2, ask: start + sp / 2, open24, change: dayMove * 100, high24: hi, low24: lo, spark, dir: 0, ts: Date.now() };
-}
-INSTRUMENTS.forEach(i => { state[i.sym] = initQuote(i); });
-
-let snapshot: Market = { quotes: { ...state }, tick: 0, ts: Date.now() };
+const API = 'https://berrex-data.squashberrypay.workers.dev';
+const TF_MS: Record<TF, number> = { '1m': 60000, '5m': 300000, '15m': 900000, '1h': 3600000, '4h': 14400000, '1d': 86400000 };
 const listeners = new Set<() => void>();
 const candleCache = new Map<string, Candle[]>();
+const candleRequests = new Map<string, Promise<Candle[]>>();
 
-function step(i: Instrument, q: Quote, tick: number): Quote {
-  const sigma = (i.vol / Math.sqrt(72000)) * 9;
-  const rand = Math.random;
-  const z = Math.sqrt(-2 * Math.log(rand() || 1e-9)) * Math.cos(2 * Math.PI * rand());
-  const pull = (anchors[i.sym] - q.price) * 0.0009;
-  let p = q.price * (1 + sigma * z) + pull;
-  if (!(p > 0)) p = q.price;
-  const sp = spread(i);
-  const spark = tick % 4 === 0 ? [...q.spark.slice(1), p] : [...q.spark.slice(0, -1), p];
+function spread(i: (typeof INSTRUMENTS)[number]) { return i.spreadPips * i.pip; }
+function initialQuote(i: (typeof INSTRUMENTS)[number]): Quote {
+  const mid = i.price;
+  const half = spread(i) / 2;
   return {
-    ...q, price: p, bid: p - sp / 2, ask: p + sp / 2, change: (p / q.open24 - 1) * 100,
-    high24: Math.max(q.high24, p), low24: Math.min(q.low24, p), spark, dir: p > q.price ? 1 : p < q.price ? -1 : 0, ts: Date.now(),
+    sym: i.sym, price: mid, bid: mid - half, ask: mid + half, open24: mid,
+    change: 0, high24: mid, low24: mid, spark: [], dir: 0, ts: 0, live: false,
   };
 }
 
-function bumpCandles(i: Instrument, p: number) {
-  for (const [key, arr] of candleCache) {
-    if (!key.startsWith(i.sym + '|')) continue;
-    const tf = key.split('|')[1] as TF;
-    const ms = TF_MS[tf];
-    const last = arr[arr.length - 1];
-    const now = Date.now();
-    const bucket = Math.floor(now / ms) * ms;
-    if (bucket > last.t + ms * 0.0) {
-      if (bucket >= last.t + ms) {
-        arr.push({ t: bucket, o: last.c, h: Math.max(last.c, p), l: Math.min(last.c, p), c: p, v: 1 });
-        if (arr.length > 400) arr.shift();
-        continue;
-      }
-    }
-    last.c = p; last.h = Math.max(last.h, p); last.l = Math.min(last.l, p); last.v += 1;
-  }
-  void lastCandle;
-}
+const initialQuotes = Object.fromEntries(INSTRUMENTS.map(i => [i.sym, initialQuote(i)])) as Record<string, Quote>;
+let snapshot: Market = {
+  quotes: initialQuotes, tick: 0, ts: 0, status: 'loading', provider: 'Yahoo Finance',
+};
 
-let tickNo = 0;
-function tickAll() {
-  tickNo++;
-  const next: Record<string, Quote> = {};
-  for (const i of INSTRUMENTS) {
-    const q = step(i, state[i.sym], tickNo);
-    state[i.sym] = q;
-    next[i.sym] = q;
-    bumpCandles(i, q.price);
-  }
-  snapshot = { quotes: next, tick: tickNo, ts: Date.now() };
-  listeners.forEach(l => l());
-}
-
-let timer: number | undefined;
-function start() {
-  if (timer !== undefined || typeof window === 'undefined') return;
-  timer = window.setInterval(() => { if (!document.hidden) tickAll(); }, 1200);
-}
-start();
+function emit() { listeners.forEach(listener => listener()); }
 
 export const market = {
-  subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+  subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); },
   get: () => snapshot,
   quote: (sym: string) => snapshot.quotes[sym],
+  refresh: refreshQuotes,
 };
 
 export function useMarket() { return useSyncExternalStore(market.subscribe, market.get); }
-export function useQuote(sym: string) { return useMarket().quotes[sym]; }
+export function useQuote(sym: string) { return useMarket().quotes[sym] ?? initialQuotes[sym]; }
 
-/** Seeded history anchored to the current price. Last candle stays live. */
+async function refreshQuotes() {
+  try {
+    const response = await fetch(API + '/quotes', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body?.error || `Market feed returned HTTP ${response.status}`);
+    const rows = Array.isArray(body) ? body : body.quotes;
+    if (!Array.isArray(rows) || rows.length === 0) throw new Error('The market feed returned no quotes.');
+
+    const next = { ...snapshot.quotes };
+    let received = 0;
+    for (const row of rows) {
+      const sym = String(row.sym || row.symbol || '');
+      const instrument = BY_SYM[sym];
+      const price = Number(row.price);
+      if (!instrument || !Number.isFinite(price) || price <= 0) continue;
+      const previous = snapshot.quotes[sym];
+      const half = spread(instrument) / 2;
+      const open24 = Number(row.open24 ?? row.previousClose) || price;
+      const change = Number.isFinite(Number(row.change)) ? Number(row.change) : (price / open24 - 1) * 100;
+      const spark = Array.isArray(row.spark) ? row.spark.map(Number).filter((v: number) => Number.isFinite(v) && v > 0).slice(-60) : [];
+      next[sym] = {
+        sym, price, bid: price - half, ask: price + half, open24, change,
+        high24: Number(row.high24) > 0 ? Number(row.high24) : price,
+        low24: Number(row.low24) > 0 ? Number(row.low24) : price,
+        spark, dir: previous.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
+        ts: Number(row.ts) || Number(body.asOf) || Date.now(), live: true,
+      };
+      received++;
+    }
+    if (!received) throw new Error('No supported instruments were returned by the market provider.');
+    snapshot = {
+      quotes: next, tick: snapshot.tick + 1, ts: Number(body.asOf) || Date.now(),
+      status: 'live', provider: body.source || 'Yahoo Finance',
+    };
+    emit();
+  } catch (error) {
+    snapshot = {
+      ...snapshot,
+      status: Object.values(snapshot.quotes).some(q => q.live) ? 'live' : 'error',
+      error: error instanceof Error ? error.message : 'Market data is temporarily unavailable.',
+    };
+    emit();
+  }
+}
+
+let started = false;
+function startMarketFeed() {
+  if (started || typeof window === 'undefined') return;
+  started = true;
+  void refreshQuotes();
+  window.setInterval(() => { if (!document.hidden) void refreshQuotes(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshQuotes(); });
+}
+startMarketFeed();
+
 export function getCandles(sym: string, tf: TF, count = 90): Candle[] {
+  return (candleCache.get(`${sym}|${tf}`) ?? []).slice(-count);
+}
+
+export async function loadCandles(sym: string, tf: TF, count = 120): Promise<Candle[]> {
   const key = `${sym}|${tf}`;
   const cached = candleCache.get(key);
-  if (cached && cached.length >= count) return cached;
-  const i = BY_SYM[sym];
-  const q = state[sym];
-  const ms = TF_MS[tf];
-  const r = rng(hash(key));
-  const sigma = i.vol * Math.sqrt(ms / 864e5) * 1.1;
-  const arr: Candle[] = [];
-  let close = q.price;
-  const end = Math.floor(Date.now() / ms) * ms;
-  const baseVol = 400 + r() * 900;
-  for (let k = count - 1; k >= 0; k--) {
-    const ret = gauss(r) * sigma;
-    const open = close / (1 + ret);
-    const wick = Math.abs(gauss(r)) * sigma * 0.55;
-    const high = Math.max(open, close) * (1 + wick);
-    const low = Math.min(open, close) * (1 - wick * (0.6 + r() * 0.6));
-    arr.unshift({ t: end - (count - 1 - k) * ms, o: open, h: high, l: low, c: close, v: baseVol * (0.4 + r() * 1.4) * (1 + Math.abs(ret) / sigma) });
-    close = open;
-  }
-  candleCache.set(key, arr);
-  return arr;
+  if (cached && cached.length >= Math.min(count, 30)) return cached.slice(-count);
+  const pending = candleRequests.get(key);
+  if (pending) return pending;
+  const task = (async () => {
+    const url = new URL(API + '/candles');
+    url.searchParams.set('symbol', sym);
+    url.searchParams.set('timeframe', tf);
+    url.searchParams.set('count', String(count));
+    const response = await fetch(url.toString(), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body?.error || `Chart data returned HTTP ${response.status}`);
+    const rows = Array.isArray(body) ? body : body.candles;
+    if (!Array.isArray(rows)) throw new Error('The chart provider returned an invalid response.');
+    const candles = rows.map((row: any) => ({
+      t: Number(row.t ?? row.time), o: Number(row.o ?? row.open), h: Number(row.h ?? row.high),
+      l: Number(row.l ?? row.low), c: Number(row.c ?? row.close), v: Number(row.v ?? row.volume ?? 0),
+    })).filter((c: Candle) => Number.isFinite(c.t) && c.t > 0 && [c.o, c.h, c.l, c.c].every(v => Number.isFinite(v) && v > 0));
+    if (!candles.length) throw new Error('No historical candles are available for this market and timeframe.');
+    candleCache.set(key, candles.slice(-400));
+    emit();
+    return candles.slice(-count);
+  })();
+  candleRequests.set(key, task);
+  try { return await task; }
+  finally { candleRequests.delete(key); }
 }
 
 export type Range = '1D' | '1W' | '1M' | '3M' | '1Y';
 export const RANGES: Range[] = ['1D', '1W', '1M', '3M', '1Y'];
-const RANGE_CFG: Record<Range, [TF, number]> = { '1D': ['15m', 96], '1W': ['1h', 168], '1M': ['4h', 180], '3M': ['1d', 90], '1Y': ['1d', 260] };
+const RANGE_CFG: Record<Range, [TF, number]> = {
+  '1D': ['15m', 96], '1W': ['1h', 168], '1M': ['4h', 180], '3M': ['1d', 90], '1Y': ['1d', 260],
+};
+export function rangeTimeframe(range: Range): TF { return RANGE_CFG[range][0]; }
 export function getSeries(sym: string, range: Range): { t: number; v: number }[] {
-  const [tf, n] = RANGE_CFG[range];
-  return getCandles(sym, tf, n).slice(-n).map(c => ({ t: c.t, v: c.c }));
+  const [tf, count] = RANGE_CFG[range];
+  return getCandles(sym, tf, count).map(c => ({ t: c.t, v: c.c }));
 }
 
-/** value of 1 unit of a currency/asset in USD */
+/** USD value of one unit of a currency or asset, using the latest accepted market quotes. */
 export function toUsd(ccy: string, quotes: Record<string, Quote> = snapshot.quotes): number {
   if (ccy === 'USD') return 1;
-  if (quotes[`${ccy}/USD`]) return quotes[`${ccy}/USD`].price;
-  if (quotes[`USD/${ccy}`]) return 1 / quotes[`USD/${ccy}`].price;
+  const direct = quotes[`${ccy}/USD`];
+  if (direct?.live) return direct.price;
+  const inverse = quotes[`USD/${ccy}`];
+  if (inverse?.live && inverse.price > 0) return 1 / inverse.price;
   return 1;
 }
-/** USD value of `units` of the instrument's base at the given price */
 export function notionalUsd(sym: string, units: number, p: number, quotes?: Record<string, Quote>) {
   const i = BY_SYM[sym];
+  if (!i) return 0;
   if (i.cat === 'forex') return units * toUsd(i.base, quotes);
   return units * p * toUsd(i.quote, quotes);
 }
-/** P/L in USD for a move from entry to exit */
 export function pnlUsd(sym: string, side: 'buy' | 'sell', units: number, entry: number, exit: number, quotes?: Record<string, Quote>) {
   const i = BY_SYM[sym];
+  if (!i) return 0;
   return (side === 'buy' ? exit - entry : entry - exit) * units * toUsd(i.quote, quotes);
 }
-
 export function fmtPrice(sym: string, p: number) {
   const d = BY_SYM[sym]?.digits ?? 2;
   return p.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
