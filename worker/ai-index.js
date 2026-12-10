@@ -139,11 +139,59 @@ export default {
       }, 502, origin);
     }
 
-    const answer = typeof result === "string" ? result : result?.response;
-    if (!answer || typeof answer !== "string") {
-      return json({ error: "Cloudflare AI returned an empty response" }, 502, origin);
+    const rawResponse = typeof result === "string" ? result : result?.response;
+
+    if (task === "trade-analysis") {
+      try {
+        const trade = rawResponse && typeof rawResponse === "object"
+          ? rawResponse
+          : parseJson(typeof rawResponse === "string" ? rawResponse : "");
+        const side = String(trade.side || "").toUpperCase();
+        const action = String(trade.action || "").toUpperCase();
+        if (!["BUY", "SELL"].includes(side) || !["TRADE_NOW", "WAIT"].includes(action)) {
+          throw new Error("Invalid trade direction or action");
+        }
+
+        const entry = positive(trade.entry);
+        const stopLoss = positive(trade.stopLoss);
+        const takeProfit = positive(trade.takeProfit);
+        if (action === "TRADE_NOW") {
+          if (!entry || !stopLoss || !takeProfit) throw new Error("Trade levels must be positive numbers");
+          const validBuy = side === "BUY" && stopLoss < entry && entry < takeProfit;
+          const validSell = side === "SELL" && takeProfit < entry && entry < stopLoss;
+          if (!validBuy && !validSell) throw new Error("Trade levels are not on the correct side of entry");
+        }
+
+        const confidence = Math.max(0, Math.min(100, Number(trade.confidence) || 0));
+        const reasons = Array.isArray(trade.reasons)
+          ? trade.reasons.map(value => String(value).slice(0, 220)).filter(Boolean).slice(0, 6)
+          : [];
+
+        return json({
+          trade: {
+            commentary: String(trade.commentary || "").slice(0, 520),
+            side,
+            action,
+            entry: entry || price,
+            stopLoss: stopLoss || entry || price,
+            takeProfit: takeProfit || entry || price,
+            confidence,
+            timeframe: String(trade.timeframe || timeframe).slice(0, 24),
+            reasons
+          },
+          commentary: String(trade.commentary || "").slice(0, 520)
+        }, 200, origin);
+      } catch (error) {
+        return json({
+          error: "Cloudflare AI returned invalid trade-analysis JSON",
+          detail: String(error?.message || "").slice(0, 160)
+        }, 502, origin);
+      }
     }
 
+    const answer = typeof rawResponse === "string" ? rawResponse : "";
+    if (!answer) return json({ error: "Cloudflare AI returned an empty response" }, 502, origin);
+    return json({ text: answer.trim() }, 200, origin);
     if (task === "trade-analysis") {
       try {
         const trade = parseJson(answer);
