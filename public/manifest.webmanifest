@@ -1,20 +1,10 @@
 {
-  "name": "BerreX — Markets",
+  "name": "BerreX",
   "short_name": "BerreX",
-  "description": "Forex market intelligence in an iOS-inspired PWA.",
-  "start_url": "./",
-  "scope": "./",
+  "description": "Glossy forex and crypto market desk with a demo trading arena.",
+  "start_url": ".",
   "display": "standalone",
-  "orientation": "portrait-primary",
-  "background_color": "#eef3fb",
-  "theme_color": "#0d7cff",
-  "lang": "en",
-  "icons": [
-    {
-      "src": "favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ]
+  "background_color": "#FFDD2A",
+  "theme_color": "#FFDD2A",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }
