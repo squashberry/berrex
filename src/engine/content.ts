@@ -1,53 +1,72 @@
-import type { Quote } from './market';
-import { BY_SYM } from './instruments';
-import { fmtPrice } from './market';
+import { INSTRUMENTS } from './instruments';
+import { liveContent } from './live';
 
-export type Story = { id: string; sym: string; tag: string; title: string; body: string; impact: 'High' | 'Medium' | 'Low'; mins: number; read: number };
+export type Story = {
+  id: string;
+  sym: string;
+  tag: string;
+  title: string;
+  body: string;
+  impact: 'High' | 'Medium' | 'Low';
+  mins: number;
+  read: number;
+  source?: string;
+  url?: string;
+};
 
-/** Headlines are generated from the live simulated feed, so they always match what you see on screen. */
-export function stories(quotes: Record<string, Quote>): Story[] {
-  const all = Object.values(quotes);
-  const sorted = [...all].sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
-  const out: Story[] = [];
-  sorted.slice(0, 7).forEach((q, k) => {
-    const i = BY_SYM[q.sym];
-    const up = q.change >= 0;
-    const mag = Math.abs(q.change);
-    const verb = mag > 2 ? (up ? 'surges' : 'tumbles') : mag > 0.8 ? (up ? 'climbs' : 'slides') : up ? 'edges higher' : 'drifts lower';
-    out.push({
-      id: `mv-${q.sym}`, sym: q.sym, tag: i.cat === 'crypto' ? 'Crypto' : i.cat === 'stocks' ? 'Equities' : i.cat === 'metals' ? 'Metals' : 'FX',
-      title: `${i.name} ${verb} ${mag.toFixed(2)}% as ${up ? 'buyers' : 'sellers'} take control`,
-      body: `${q.sym} is trading at ${fmtPrice(q.sym, q.price)}, ${up ? 'up' : 'down'} ${mag.toFixed(2)}% against the session open. The 24h range so far is ${fmtPrice(q.sym, q.low24)} to ${fmtPrice(q.sym, q.high24)}. Traders are watching whether the move holds above the session midpoint at ${fmtPrice(q.sym, (q.high24 + q.low24) / 2)}.\n\nShort-term momentum ${up ? 'favours buyers' : 'favours sellers'}, but moves of this size often retrace, so size positions with the day's range in mind.`,
-      impact: mag > 1.5 ? 'High' : mag > 0.6 ? 'Medium' : 'Low', mins: 4 + k * 11, read: 2,
-    });
+/** Maps the provider's actual headlines into the existing story model used by the current screens. */
+export function stories(): Story[] {
+  const now = Date.now();
+  return liveContent.get().news.map(item => {
+    const currencies = item.currency.split(',').map(value => value.trim()).filter(Boolean);
+    const instrument = INSTRUMENTS.find(candidate =>
+      currencies.includes(candidate.base) || currencies.includes(candidate.quote)
+    ) ?? INSTRUMENTS[0];
+    const category = item.currency === 'FX'
+      ? 'FX'
+      : instrument.cat === 'crypto' ? 'Crypto'
+        : instrument.cat === 'stocks' ? 'Equities'
+          : instrument.cat === 'metals' ? 'Metals' : 'FX';
+    return {
+      id: item.id,
+      sym: instrument.sym,
+      tag: category,
+      title: item.title,
+      body: item.text || `Published by ${item.source}.`,
+      impact: item.impact,
+      mins: Math.max(0, Math.floor((now - item.publishedAt) / 60000)),
+      read: Math.max(1, Math.ceil((item.text || item.title).split(/\s+/).length / 220)),
+      source: item.source,
+      url: item.url,
+    };
   });
-  const up = all.filter(q => q.change >= 0).length;
-  out.splice(2, 0, {
-    id: 'breadth', sym: 'EUR/USD', tag: 'Market pulse', title: `Breadth check: ${up} of ${all.length} markets are green`,
-    body: `${up > all.length / 2 ? 'Risk appetite is leaning positive' : 'The tape is leaning cautious'} across forex, crypto, metals and stocks. Strongest mover: ${sorted[0].sym} (${sorted[0].change >= 0 ? '+' : ''}${sorted[0].change.toFixed(2)}%). Broad participation tends to make trends more durable than single-asset spikes.`,
-    impact: 'Medium', mins: 18, read: 1,
-  });
-  return out;
 }
 
-export type CalEvent = { id: string; title: string; ccy: string; impact: 'High' | 'Medium' | 'Low'; ts: number };
-const TEMPLATES: [string, string, 'High' | 'Medium' | 'Low', number][] = [
-  ['US Nonfarm Payrolls', 'USD', 'High', 13.5], ['ECB Rate Decision', 'EUR', 'High', 13.25], ['US CPI (YoY)', 'USD', 'High', 13.5],
-  ['UK GDP (MoM)', 'GBP', 'Medium', 7], ['BoJ Policy Outlook', 'JPY', 'High', 3], ['RBA Statement', 'AUD', 'Medium', 3.5],
-  ['Canada Employment Change', 'CAD', 'High', 13.5], ['Eurozone Flash PMI', 'EUR', 'Medium', 9], ['US Retail Sales', 'USD', 'Medium', 13.5],
-  ['SNB Chair Speaks', 'CHF', 'Low', 8], ['FOMC Minutes', 'USD', 'High', 19], ['RBNZ Rate Statement', 'NZD', 'High', 2], ['US Jobless Claims', 'USD', 'Low', 13.5],
-  ['German ZEW Sentiment', 'EUR', 'Medium', 10],
-];
-/** An illustrative recurring schedule anchored to today. Not an official calendar. */
+export type CalEvent = {
+  id: string;
+  title: string;
+  ccy: string;
+  impact: 'High' | 'Medium' | 'Low';
+  ts: number;
+  forecast?: string;
+  previous?: string;
+  actual?: string;
+  source?: string;
+};
+
+/** Returns the latest economic-calendar events from the ShowMyTrades feed; no local schedule is generated. */
 export function calendar(): CalEvent[] {
-  const now = new Date();
-  const base = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const out: CalEvent[] = [];
-  TEMPLATES.forEach(([title, ccy, impact, hr], k) => {
-    const day = Math.floor(k / 2.2);
-    out.push({ id: `ev${k}`, title, ccy, impact, ts: base + day * 86400000 + hr * 3600000 });
-  });
-  return out.filter(e => e.ts > Date.now() - 3 * 3600000).sort((a, b) => a.ts - b.ts);
+  return liveContent.get().events.map(event => ({
+    id: event.id,
+    title: event.title,
+    ccy: event.ccy,
+    impact: event.impact,
+    ts: event.ts,
+    forecast: event.forecast,
+    previous: event.previous,
+    actual: event.actual,
+    source: 'ShowMyTrades',
+  }));
 }
 
 export type Lesson = { id: string; title: string; blurb: string; icon: 'globe' | 'target' | 'layers' | 'bolt' | 'shield' | 'candle' | 'flame' | 'book'; mins: number; sections: { h: string; p: string }[]; quiz: { q: string; options: string[]; answer: number; why: string }[] };
