@@ -1,6 +1,10 @@
 name: Refresh shared BerreX quotes
 
 on:
+  push:
+    branches: [market-data]
+    paths:
+      - '.refresh-trigger'
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
