@@ -22,17 +22,26 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
 
   useEffect(() => {
     if (demo || cat === 'all') return;
-    const symbols = cat === 'watch'
-      ? INSTRUMENTS.filter(i => s.watch.includes(i.sym)).map(i => i.sym)
-      : INSTRUMENTS.filter(i => i.cat === cat).map(i => i.sym);
-    void market.refreshSymbols(symbols);
+    const refresh = () => {
+      const symbols = cat === 'watch'
+        ? INSTRUMENTS.filter(i => s.watch.includes(i.sym)).map(i => i.sym)
+        : INSTRUMENTS.filter(i => i.cat === cat).map(i => i.sym);
+      void market.refreshSymbols(symbols);
+    };
+    refresh();
+    const timer = window.setInterval(() => { if (!document.hidden) refresh(); }, 120000);
+    return () => window.clearInterval(timer);
   }, [demo, cat, s.watch]);
 
   useEffect(() => {
     if (demo) return;
     const term = q.trim().toUpperCase();
     const exact = INSTRUMENTS.find(i => i.sym.toUpperCase() === term);
-    if (exact) void refreshSymbol(exact.sym);
+    if (!exact) return;
+    const refresh = () => { void refreshSymbol(exact.sym); };
+    refresh();
+    const timer = window.setInterval(() => { if (!document.hidden) refresh(); }, 120000);
+    return () => window.clearInterval(timer);
   }, [demo, q]);
 
   const list = useMemo(() => {
