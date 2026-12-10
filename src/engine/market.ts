@@ -90,7 +90,6 @@ function acceptQuoteResponse(body: any) {
 
   const next = { ...snapshot.quotes };
   let received = 0;
-  const fetchedAt = Date.now();
   for (const row of rows) {
     const sym = String(row.sym || row.symbol || '');
     const instrument = BY_SYM[sym];
