@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Icon } from '../lib/icons';
 import { Chips, AssetRow, Delta, AssetIcon, LivePrice, Empty } from '../ui/kit';
 import { Sparkline } from '../ui/charts';
 import { TopBar } from '../ui/shared';
+import { AdSlot } from '../ui/AdSlot';
 import { nav, useNav } from '../store/nav';
 import { useSettings, toggleWatch } from '../store/settings';
-import { market, refreshSymbol, useMarket } from '../engine/market';
+import { useMarket } from '../engine/market';
 import { INSTRUMENTS } from '../engine/instruments';
 
 const LABEL: Record<string, string> = { default: 'Default', gainers: 'Top gainers', losers: 'Top losers', az: 'A to Z', price: 'Price' };
@@ -19,30 +20,6 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
   const cat = demo ? n.dcat : n.cat;
   const setCat = (c: string) => (demo ? nav.setDemoCat(c) : nav.setCat(c));
   const open = (sym: string) => nav.push(demo ? 'dasset' : 'asset', { sym });
-
-  useEffect(() => {
-    if (demo || cat === 'all') return;
-    const refresh = () => {
-      const symbols = cat === 'watch'
-        ? INSTRUMENTS.filter(i => s.watch.includes(i.sym)).map(i => i.sym)
-        : INSTRUMENTS.filter(i => i.cat === cat).map(i => i.sym);
-      void market.refreshSymbols(symbols);
-    };
-    refresh();
-    const timer = window.setInterval(() => { if (!document.hidden) refresh(); }, 120000);
-    return () => window.clearInterval(timer);
-  }, [demo, cat, s.watch]);
-
-  useEffect(() => {
-    if (demo) return;
-    const term = q.trim().toUpperCase();
-    const exact = INSTRUMENTS.find(i => i.sym.toUpperCase() === term);
-    if (!exact) return;
-    const refresh = () => { void refreshSymbol(exact.sym); };
-    refresh();
-    const timer = window.setInterval(() => { if (!document.hidden) refresh(); }, 120000);
-    return () => window.clearInterval(timer);
-  }, [demo, q]);
 
   const list = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -61,7 +38,7 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
   return (
     <div className="page-scroll">
       <TopBar demo={demo} />
-      <div className="page-title"><h1>{demo ? 'Demo markets' : 'Markets'}</h1><small>{demo ? 'Pick a market to open a paper trade' : 'Live simulated prices across 4 asset classes'}</small></div>
+      <div className="page-title"><h1>{demo ? 'Demo markets' : 'Markets'}</h1><small>{demo ? 'Pick a market to open a paper trade' : 'Shared feed · 161 instruments across 7 asset classes'}</small></div>
       <div className="search-box"><Icon name="search" size={19} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search assets" aria-label="Search assets" />
         {q && <button className="icon-btn" onClick={() => setQ('')} aria-label="Clear"><Icon name="x" size={16} sw={2.6} /></button>}
         <button className="circle-btn y sm" onClick={() => nav.sheet('sort')} aria-label="Sort"><Icon name="sliders" size={18} sw={2.2} /></button>
@@ -70,6 +47,7 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
       <div className="list-tools"><small>{list.length} markets · {LABEL[n.sort]}</small>
         <div className="seg-mini"><button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} aria-label="List"><Icon name="news" size={16} /></button><button className={view === 'tiles' ? 'on' : ''} onClick={() => setView('tiles')} aria-label="Tiles"><Icon name="grid" size={16} /></button></div>
       </div>
+      {!demo && <AdSlot slot="markets" />}
       {!list.length && <Empty icon="search" title="No markets found" text={cat === 'watch' ? 'Star a market to pin it to your watchlist.' : 'Try a different search term or category.'} />}
       {view === 'list' ? (
         <div className="list card-list">
