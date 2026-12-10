@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { TopBar } from '../ui/shared';
+import { AdSlot } from '../ui/AdSlot';
 import { AssetRow, Button, Delta, RoundAction, SectionHead, Empty, useCountUp, AssetIcon, Stat } from '../ui/kit';
 import { Sparkline, Gauge } from '../ui/charts';
 import { Icon, type IconName } from '../lib/icons';
@@ -119,6 +120,7 @@ export function Home() {
       </div>
 
       <PromoCarousel />
+      <AdSlot slot="home" />
 
       <SectionHead title="Your Watchlist" action="Edit" onAction={() => nav.goMarkets('watch')} />
       <div className="list card-list">
