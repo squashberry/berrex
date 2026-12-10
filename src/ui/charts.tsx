@@ -28,11 +28,16 @@ function smooth(pts: [number, number][]) {
 
 export function Sparkline({ data, up, w = 60, h = 30, fill = true, stroke = 1.8 }: { data: number[]; up: boolean; w?: number; h?: number; fill?: boolean; stroke?: number }) {
   const id = useId().replace(/:/g, '');
-  const { d, area } = useMemo(() => {
-    const min = Math.min(...data), max = Math.max(...data), r = max - min || 1;
-    const pts = data.map((v, i): [number, number] => [(i / (data.length - 1)) * w, 3 + (1 - (v - min) / r) * (h - 6)]);
+  const { d, area, single } = useMemo(() => {
+    const values = data.filter(v => Number.isFinite(v) && v > 0);
+    if (values.length < 2) {
+      return { d: '', area: '', single: values.length === 1 ? [w / 2, h / 2] as [number, number] : null };
+    }
+    const min = Math.min(...values), max = Math.max(...values), r = max - min || 1;
+    const pts = values.map((v, i): [number, number] => [(i / (values.length - 1)) * w, 3 + (1 - (v - min) / r) * (h - 6)]);
     const line = smooth(pts);
-    return { d: line, area: `${line} L${w} ${h} L0 ${h} Z` };
+    const fillPath = line ? line + ' L' + w + ' ' + h + ' L0 ' + h + ' Z' : '';
+    return { d: line, area: fillPath, single: null };
   }, [data, w, h]);
   const c = up ? 'var(--up)' : 'var(--down)';
   return (
@@ -43,8 +48,9 @@ export function Sparkline({ data, up, w = 60, h = 30, fill = true, stroke = 1.8 
           <stop offset="1" stopColor={c} stopOpacity="0" />
         </linearGradient>
       </defs>
-      {fill && <path d={area} fill={`url(#${id})`} />}
-      <path d={d} fill="none" stroke={c} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
+      {fill && area && <path d={area} fill={`url(#${id})`} />}
+      {d && <path d={d} fill="none" stroke={c} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />}
+      {single && <circle cx={single[0]} cy={single[1]} r={Math.max(1.5, stroke)} fill={c} />
     </svg>
   );
 }
@@ -61,6 +67,7 @@ export function AreaChart({ series, up = true, height = 230, onScrub, fmt, tone 
   const y = (v: number) => pad.t + (1 - (v - min) / r) * (height - pad.t - pad.b);
   const pts = series.map((s, i): [number, number] => [x(i), y(s.v)]);
   const line = smooth(pts);
+  const area = line ? line + ' L' + x(series.length - 1) + ' ' + height + ' L' + x(0) + ' ' + height + ' Z' : '';
   const idx = hover ?? series.length - 1;
   const [px, py] = pts[idx] ?? [0, 0];
   const color = tone === 'gold' ? '#E5B800' : up ? 'var(--up)' : 'var(--down)';
@@ -94,8 +101,9 @@ export function AreaChart({ series, up = true, height = 230, onScrub, fmt, tone 
           <mask id={`m${id}`}><rect width={w} height={height} fill={`url(#r${id})`} /></mask>
         </defs>
         <rect width={w} height={height} fill={`url(#p${id})`} mask={`url(#m${id})`} opacity=".5" />
-        <path d={`${line} L${x(series.length - 1)} ${height} L${x(0)} ${height} Z`} fill={`url(#f${id})`} />
-        <path className="area-line" d={line} fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
+        {area && <path d={area} fill={`url(#f${id})`} />}
+        {line && <path className="area-line" d={line} fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" />}
+        {!line && <circle cx={px} cy={py} r="4" fill={color} />
         <line x1={px} x2={px} y1={pad.t - 10} y2={height - pad.b} stroke={color} strokeDasharray="3 4" opacity=".7" />
         <circle cx={px} cy={py} r="11" fill={color} opacity=".18" className="pulse-ring" />
         <circle cx={px} cy={py} r="6.5" fill="#fff" stroke={color} strokeWidth="3.4" />
