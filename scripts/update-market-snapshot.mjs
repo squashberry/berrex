@@ -9,7 +9,7 @@ const workerSource = await readFile(resolve(root, 'worker/src/index.ts'), 'utf8'
 const match = workerSource.match(/const MARKET_SYMBOLS = (\{[\s\S]*?\n\});/);
 if (!match) throw new Error('Could not find MARKET_SYMBOLS in worker/src/index.ts');
 
-const symbols = Object.keys(JSON.parse(match[1].replace(/,\\s*([}\\]])/g, '$1')));
+const symbols = Object.keys(JSON.parse(match[1].replace(/,\s*([}\]])/g, '$1')));
 const previous = await readFile(snapshotPath, 'utf8').then(JSON.parse).catch(() => ({ quotes: [] }));
 const previousQuotes = new Map((Array.isArray(previous.quotes) ? previous.quotes : []).map(q => [q.sym, q]));
 const freshQuotes = new Map();
