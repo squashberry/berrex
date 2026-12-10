@@ -33,6 +33,12 @@ const listeners = new Set<() => void>();
 const candleCache = new Map<string, Candle[]>();
 const candleRequests = new Map<string, Promise<Candle[]>>();
 const candleRetryAt = new Map<string, number>();
+const quoteFetchedAt = new Map<string, number>();
+const quoteBatchRequests = new Map<string, Promise<void>>();
+const QUOTE_BATCH_LIMIT = 40;
+const QUOTE_REFRESH_MS = 2 * 60 * 1000;
+const CORE_REFRESH_MS = 5 * 60 * 1000;
+let lastCoreFetchAt = 0;
 
 function initialQuote(i: (typeof INSTRUMENTS)[number]): Quote {
   return {
@@ -73,63 +79,110 @@ export const market = {
   get: () => snapshot,
   quote: (sym: string) => snapshot.quotes[sym],
   refresh: refreshQuotes,
+  refreshSymbols,
+  refreshSymbol,
 };
 
 export function useMarket() { return useSyncExternalStore(market.subscribe, market.get); }
 export function useQuote(sym: string) { return useMarket().quotes[sym] ?? initialQuotes[BY_SYM[sym] ? sym : INSTRUMENTS[0].sym]; }
 
-async function refreshQuotes() {
-  try {
-    const response = await fetch(API + '/quotes', { headers: { Accept: 'application/json' }, cache: 'no-store' });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body?.error || `Market feed returned HTTP ${response.status}`);
-    const rows = Array.isArray(body) ? body : body.quotes;
-    if (!Array.isArray(rows) || rows.length === 0) throw new Error('The market feed returned no quotes.');
+function acceptQuoteResponse(body: any) {
+  const rows = Array.isArray(body) ? body : body?.quotes;
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error('The market feed returned no quotes.');
 
-    const next = { ...snapshot.quotes };
-    let received = 0;
-    for (const row of rows) {
-      const sym = String(row.sym || row.symbol || '');
-      const instrument = BY_SYM[sym];
-      const price = Number(row.price);
-      if (!instrument || !Number.isFinite(price) || price <= 0) continue;
-      const previous = snapshot.quotes[sym];
-      const open24 = Number(row.open24 ?? row.previousClose) || price;
-      const change = Number.isFinite(Number(row.change)) ? Number(row.change) : (price / open24 - 1) * 100;
-      const spark = Array.isArray(row.spark)
-        ? row.spark.map(Number).filter((v: number) => Number.isFinite(v) && v > 0).slice(-60)
-        : [];
-      const quote: Quote = {
-        sym, price,
-        bid: Number(row.bid) > 0 ? Number(row.bid) : price,
-        ask: Number(row.ask) > 0 ? Number(row.ask) : price,
-        open24, change,
-        high24: Number(row.high24) > 0 ? Number(row.high24) : price,
-        low24: Number(row.low24) > 0 ? Number(row.low24) : price,
-        spark: spark.length ? spark : [price],
-        dir: previous.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
-        ts: Number(row.ts) || Number(body.asOf) || Date.now(), live: true,
-      };
-      next[sym] = quote;
-      updateCachedCandles(sym, quote);
-      received++;
-    }
-    if (!received) throw new Error('No supported instruments were returned by the market provider.');
-    const failures = Array.isArray(body.failures) ? body.failures.length : 0;
-    snapshot = {
-      quotes: next, tick: snapshot.tick + 1, ts: Number(body.asOf) || Date.now(),
-      status: 'live', provider: body.source || 'Yahoo Finance',
-      error: failures ? `${failures} instrument(s) were not returned by the provider.` : undefined,
+  const next = { ...snapshot.quotes };
+  let received = 0;
+  const fetchedAt = Date.now();
+  for (const row of rows) {
+    const sym = String(row.sym || row.symbol || '');
+    const instrument = BY_SYM[sym];
+    const price = Number(row.price);
+    if (!instrument || !Number.isFinite(price) || price <= 0) continue;
+    const previous = snapshot.quotes[sym];
+    const open24 = Number(row.open24 ?? row.previousClose) || price;
+    const change = Number.isFinite(Number(row.change)) ? Number(row.change) : (price / open24 - 1) * 100;
+    const spark = Array.isArray(row.spark)
+      ? row.spark.map(Number).filter((v: number) => Number.isFinite(v) && v > 0).slice(-60)
+      : [];
+    const quote: Quote = {
+      sym, price,
+      bid: Number(row.bid) > 0 ? Number(row.bid) : price,
+      ask: Number(row.ask) > 0 ? Number(row.ask) : price,
+      open24, change,
+      high24: Number(row.high24) > 0 ? Number(row.high24) : price,
+      low24: Number(row.low24) > 0 ? Number(row.low24) : price,
+      spark: spark.length ? spark : [price],
+      dir: previous.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
+      ts: Number(row.ts) || Number(body.asOf) || Date.now(), live: true,
     };
-    emit();
-  } catch (error) {
-    snapshot = {
-      ...snapshot,
-      status: Object.values(snapshot.quotes).some(q => q.live) ? 'live' : 'error',
-      error: error instanceof Error ? error.message : 'Market data is temporarily unavailable.',
-    };
-    emit();
+    next[sym] = quote;
+    quoteFetchedAt.set(sym, fetchedAt);
+    updateCachedCandles(sym, quote);
+    received++;
   }
+  if (!received) throw new Error('No supported instruments were returned by the market provider.');
+  const failures = Array.isArray(body.failures) ? body.failures.length : 0;
+  snapshot = {
+    quotes: next, tick: snapshot.tick + 1, ts: Number(body.asOf) || Date.now(),
+    status: 'live', provider: body.source || 'Yahoo Finance',
+    error: failures ? `${failures} instrument(s) were not returned by the provider.` : undefined,
+  };
+  emit();
+}
+
+async function requestQuoteBatch(symbols?: string[], force = false): Promise<void> {
+  const normalised = symbols ? [...new Set(symbols.filter(sym => Boolean(BY_SYM[sym])))].sort() : undefined;
+  if (symbols && !normalised?.length) return;
+  const key = normalised ? normalised.join(',') : '__core__';
+  const now = Date.now();
+  if (!force) {
+    if (!normalised && now - lastCoreFetchAt < CORE_REFRESH_MS) return;
+    if (normalised && normalised.every(sym => now - (quoteFetchedAt.get(sym) ?? 0) < QUOTE_REFRESH_MS)) return;
+  }
+  const pending = quoteBatchRequests.get(key);
+  if (pending) return pending;
+
+  const task = (async () => {
+    try {
+      const url = new URL(API + '/quotes');
+      if (normalised) url.searchParams.set('symbols', normalised.join(','));
+      const response = await fetch(url.toString(), { headers: { Accept: 'application/json' }, cache: 'default' });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body?.error || `Market feed returned HTTP ${response.status}`);
+      acceptQuoteResponse(body);
+      if (!normalised) lastCoreFetchAt = Date.now();
+    } catch (error) {
+      snapshot = {
+        ...snapshot,
+        status: Object.values(snapshot.quotes).some(q => q.live) ? 'live' : 'error',
+        error: error instanceof Error ? error.message : 'Market data is temporarily unavailable.',
+      };
+      emit();
+    }
+  })();
+  quoteBatchRequests.set(key, task);
+  try { await task; }
+  finally { quoteBatchRequests.delete(key); }
+}
+
+async function refreshQuotes() {
+  return requestQuoteBatch(undefined, false);
+}
+
+/** Load only the selected category or watchlist symbols, in provider-safe batches. */
+export async function refreshSymbols(symbols: string[]) {
+  const now = Date.now();
+  const due = [...new Set(symbols)].filter(sym =>
+    Boolean(BY_SYM[sym]) && now - (quoteFetchedAt.get(sym) ?? 0) >= QUOTE_REFRESH_MS
+  );
+  for (let i = 0; i < due.length; i += QUOTE_BATCH_LIMIT) {
+    await requestQuoteBatch(due.slice(i, i + QUOTE_BATCH_LIMIT));
+  }
+}
+
+/** Load a quote when an instrument is opened, rather than polling the entire catalogue. */
+export async function refreshSymbol(sym: string) {
+  return refreshSymbols([sym]);
 }
 
 let started = false;
@@ -137,8 +190,12 @@ function startMarketFeed() {
   if (started || typeof window === 'undefined') return;
   started = true;
   void refreshQuotes();
-  window.setInterval(() => { if (!document.hidden) void refreshQuotes(); }, 30000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshQuotes(); });
+  window.setInterval(() => {
+    if (!document.hidden && Date.now() - lastCoreFetchAt >= CORE_REFRESH_MS) void refreshQuotes();
+  }, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - lastCoreFetchAt >= CORE_REFRESH_MS) void refreshQuotes();
+  });
 }
 startMarketFeed();
 
@@ -168,7 +225,7 @@ export async function loadCandles(sym: string, tf: TF, count = 120): Promise<Can
       url.searchParams.set('symbol', sym);
       url.searchParams.set('timeframe', tf);
       url.searchParams.set('count', String(count));
-      const response = await fetch(url.toString(), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      const response = await fetch(url.toString(), { headers: { Accept: 'application/json' }, cache: 'default' });
       const body = await response.json();
       if (!response.ok) throw new Error(body?.error || `Chart data returned HTTP ${response.status}`);
       const rows = Array.isArray(body) ? body : body.candles;
