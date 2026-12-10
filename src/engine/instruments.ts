@@ -1,4 +1,4 @@
-export type Cat = 'forex' | 'crypto' | 'metals' | 'stocks';
+export type Cat = 'forex' | 'crypto' | 'metals' | 'stocks' | 'etfs' | 'indices' | 'commodities';
 
 export type Instrument = {
   sym: string;
@@ -32,6 +32,163 @@ const fx = (sym: string, name: string, price: number, vol: number, o: Partial<In
     color: '#FFDD2A', ink: '#111', glyph: base, ...o,
   };
 };
+
+
+const listed = (
+  sym: string, name: string, cat: Cat, price: number, vol = 0.02,
+  o: Partial<Instrument> = {},
+): Instrument => {
+  const color = cat === 'crypto' ? '#64748b'
+    : cat === 'metals' ? '#B5A16B'
+    : cat === 'indices' ? '#5778A8'
+    : cat === 'commodities' ? '#A87942'
+    : cat === 'etfs' ? '#477D83'
+    : '#4776A8';
+  const ink = '#fff';
+  const base = cat === 'crypto' ? sym.replace('/USD', '') : sym;
+  const isCrypto = cat === 'crypto';
+  const isShares = cat === 'stocks' || cat === 'etfs';
+  const tiny = price > 0 && price < 0.01;
+  const small = price > 0 && price < 1;
+  return {
+    sym, name, cat, base, quote: 'USD', price, vol,
+    digits: tiny ? 7 : small ? 5 : 2,
+    pip: tiny ? 0.000001 : small ? 0.0001 : 0.01,
+    spreadPips: isCrypto ? 12 : 2,
+    lotSize: 1,
+    sizeLabel: isCrypto ? base : isShares ? 'shares' : 'contracts',
+    minSize: isCrypto ? (tiny ? 100 : small ? 1 : 0.001) : 1,
+    step: isCrypto ? (tiny ? 100 : small ? 1 : 0.001) : 1,
+    defaultSize: isCrypto ? (tiny ? 10000 : small ? 100 : 1) : 10,
+    color, ink, glyph: isCrypto ? base.slice(0, 3) : sym.replace(/^\^/, '').slice(0, 4),
+    ...o,
+  };
+};
+
+const extraForex: Instrument[] = [
+  fx('AUD/JPY', 'Australian Dollar / Japanese Yen', 99, 0.006),
+  fx('CAD/JPY', 'Canadian Dollar / Japanese Yen', 108, 0.005),
+  fx('CHF/JPY', 'Swiss Franc / Japanese Yen', 170, 0.005),
+  fx('NZD/JPY', 'New Zealand Dollar / Japanese Yen', 90, 0.006),
+  fx('EUR/CHF', 'Euro / Swiss Franc', 0.95, 0.004),
+  fx('GBP/CHF', 'Pound / Swiss Franc', 1.08, 0.006),
+  fx('EUR/CAD', 'Euro / Canadian Dollar', 1.55, 0.005),
+  fx('EUR/AUD', 'Euro / Australian Dollar', 1.78, 0.006),
+  fx('EUR/NZD', 'Euro / New Zealand Dollar', 1.93, 0.007),
+  fx('GBP/AUD', 'Pound / Australian Dollar', 2.04, 0.007),
+  fx('GBP/CAD', 'Pound / Canadian Dollar', 1.87, 0.006),
+  fx('GBP/NZD', 'Pound / New Zealand Dollar', 2.25, 0.008),
+  fx('AUD/CAD', 'Australian Dollar / Canadian Dollar', 0.91, 0.005),
+  fx('AUD/CHF', 'Australian Dollar / Swiss Franc', 0.53, 0.005),
+  fx('AUD/NZD', 'Australian Dollar / New Zealand Dollar', 1.09, 0.005),
+  fx('NZD/CAD', 'New Zealand Dollar / Canadian Dollar', 0.83, 0.006),
+  fx('NZD/CHF', 'New Zealand Dollar / Swiss Franc', 0.48, 0.006),
+  fx('CAD/CHF', 'Canadian Dollar / Swiss Franc', 0.58, 0.005),
+];
+
+const extraCrypto: Instrument[] = [
+  ['BCH/USD', 'Bitcoin Cash', 'BCH', 520, 0.04],
+  ['LTC/USD', 'Litecoin', 'Ł', 95, 0.035],
+  ['LINK/USD', 'Chainlink', 'LINK', 16, 0.045],
+  ['AVAX/USD', 'Avalanche', 'AVAX', 35, 0.05],
+  ['DOT/USD', 'Polkadot', 'DOT', 7, 0.045],
+  ['TRX/USD', 'TRON', 'TRX', 0.25, 0.025],
+  ['XLM/USD', 'Stellar', 'XLM', 0.3, 0.04],
+  ['SHIB/USD', 'Shiba Inu', 'SHIB', 0.00002, 0.06],
+  ['TON/USD', 'Toncoin', 'TON', 5, 0.05],
+  ['SUI/USD', 'Sui', 'SUI', 3, 0.06],
+  ['HBAR/USD', 'Hedera', 'HBAR', 0.2, 0.05],
+  ['XMR/USD', 'Monero', 'XMR', 300, 0.035],
+  ['ETC/USD', 'Ethereum Classic', 'ETC', 28, 0.045],
+  ['NEAR/USD', 'NEAR Protocol', 'NEAR', 5, 0.05],
+  ['ICP/USD', 'Internet Computer', 'ICP', 12, 0.055],
+  ['APT/USD', 'Aptos', 'APT', 9, 0.055],
+  ['FIL/USD', 'Filecoin', 'FIL', 6, 0.055],
+  ['UNI/USD', 'Uniswap', 'UNI', 12, 0.05],
+  ['AAVE/USD', 'Aave', 'AAVE', 180, 0.05],
+  ['ATOM/USD', 'Cosmos', 'ATOM', 8, 0.05],
+  ['CRO/USD', 'Cronos', 'CRO', 0.15, 0.045],
+  ['ARB/USD', 'Arbitrum', 'ARB', 1.1, 0.06],
+  ['OP/USD', 'Optimism', 'OP', 2, 0.06],
+  ['POL/USD', 'POL', 'POL', 0.4, 0.055],
+  ['PEPE/USD', 'Pepe', 'PEPE', 0.00001, 0.07],
+  ['BONK/USD', 'Bonk', 'BONK', 0.00003, 0.07],
+  ['VET/USD', 'VeChain', 'VET', 0.04, 0.05],
+  ['ALGO/USD', 'Algorand', 'ALGO', 0.3, 0.05],
+  ['GRT/USD', 'The Graph', 'GRT', 0.2, 0.055],
+  ['MANA/USD', 'Decentraland', 'MANA', 0.5, 0.06],
+].map(([sym, name, glyph, price, vol]) =>
+  listed(String(sym), String(name), 'crypto', Number(price), Number(vol), { glyph: String(glyph) })
+);
+
+const extraMetals: Instrument[] = [
+  listed('XPT/USD', 'Platinum', 'metals', 1000, 0.018, { base: 'XPT', glyph: 'Pt', lotSize: 50, sizeLabel: 'lots', minSize: 0.01, step: 0.01 }),
+  listed('XPD/USD', 'Palladium', 'metals', 1000, 0.022, { base: 'XPD', glyph: 'Pd', lotSize: 100, sizeLabel: 'lots', minSize: 0.01, step: 0.01 }),
+];
+
+const extraStocks: Instrument[] = [
+  ['META', 'Meta Platforms', 600], ['NFLX', 'Netflix', 900], ['AVGO', 'Broadcom', 350],
+  ['JPM', 'JPMorgan Chase', 250], ['V', 'Visa', 350], ['MA', 'Mastercard', 550],
+  ['COST', 'Costco', 950], ['WMT', 'Walmart', 100], ['ORCL', 'Oracle', 180],
+  ['CRM', 'Salesforce', 300], ['AMD', 'Advanced Micro Devices', 150], ['INTC', 'Intel', 25],
+  ['QCOM', 'Qualcomm', 170], ['CSCO', 'Cisco', 65], ['IBM', 'IBM', 300],
+  ['DIS', 'Walt Disney', 110], ['UBER', 'Uber', 90], ['PYPL', 'PayPal', 80],
+  ['COIN', 'Coinbase', 250], ['PLTR', 'Palantir', 100], ['SHOP', 'Shopify', 120],
+  ['TSM', 'Taiwan Semiconductor', 250], ['ASML', 'ASML', 900], ['MU', 'Micron', 100],
+  ['LLY', 'Eli Lilly', 800], ['NVO', 'Novo Nordisk', 70], ['UNH', 'UnitedHealth', 300],
+  ['JNJ', 'Johnson & Johnson', 160], ['XOM', 'Exxon Mobil', 120], ['CVX', 'Chevron', 160],
+].map(([sym, name, price]) =>
+  listed(String(sym), String(name), 'stocks', Number(price), 0.02, {
+    base: String(sym), sizeLabel: 'shares', glyph: String(sym).slice(0, 2),
+  })
+);
+
+const extraEtfs: Instrument[] = [
+  ['SPY', 'SPDR S&P 500 ETF', 600], ['QQQ', 'Invesco QQQ Trust', 520],
+  ['DIA', 'SPDR Dow Jones Industrial Average ETF', 450], ['IWM', 'iShares Russell 2000 ETF', 220],
+  ['VOO', 'Vanguard S&P 500 ETF', 550], ['IVV', 'iShares Core S&P 500 ETF', 600],
+  ['VTI', 'Vanguard Total Stock Market ETF', 300], ['SCHD', 'Schwab US Dividend Equity ETF', 30],
+  ['ARKK', 'ARK Innovation ETF', 60], ['GLD', 'SPDR Gold Shares', 300],
+  ['SLV', 'iShares Silver Trust', 30], ['TLT', 'iShares 20+ Year Treasury Bond ETF', 90],
+  ['HYG', 'iShares iBoxx High Yield Corporate Bond ETF', 80],
+  ['EEM', 'iShares MSCI Emerging Markets ETF', 45], ['EFA', 'iShares MSCI EAFE ETF', 90],
+  ['XLF', 'Financial Select Sector SPDR Fund', 50], ['XLK', 'Technology Select Sector SPDR Fund', 250],
+  ['XLE', 'Energy Select Sector SPDR Fund', 90], ['XLV', 'Health Care Select Sector SPDR Fund', 150],
+  ['XLI', 'Industrial Select Sector SPDR Fund', 130], ['XLY', 'Consumer Discretionary Select Sector SPDR Fund', 200],
+  ['SOXX', 'iShares Semiconductor ETF', 250], ['IBIT', 'iShares Bitcoin Trust ETF', 60],
+].map(([sym, name, price]) =>
+  listed(String(sym), String(name), 'etfs', Number(price), 0.012, {
+    base: String(sym), sizeLabel: 'shares', glyph: String(sym).slice(0, 2),
+  })
+);
+
+const extraIndices: Instrument[] = [
+  ['^GSPC', 'S&P 500', 6000], ['^DJI', 'Dow Jones Industrial Average', 44000],
+  ['^IXIC', 'NASDAQ Composite', 20000], ['^NDX', 'NASDAQ 100', 22000],
+  ['^RUT', 'Russell 2000', 2200], ['^VIX', 'CBOE Volatility Index', 20],
+  ['^FTSE', 'FTSE 100', 8500], ['^GDAXI', 'DAX', 23000], ['^FCHI', 'CAC 40', 8000],
+  ['^N225', 'Nikkei 225', 40000], ['^HSI', 'Hang Seng Index', 23000],
+  ['^STOXX50E', 'EURO STOXX 50', 5000], ['^AXJO', 'S&P/ASX 200', 8000],
+  ['^BSESN', 'BSE Sensex', 80000], ['^NSEI', 'NIFTY 50', 25000],
+  ['^KS11', 'KOSPI Composite Index', 2700],
+].map(([sym, name, price]) =>
+  listed(String(sym), String(name), 'indices', Number(price), 0.012, {
+    base: String(sym), sizeLabel: 'contracts', glyph: String(sym).replace(/^\^/, '').slice(0, 3),
+  })
+);
+
+const extraCommodities: Instrument[] = [
+  ['CL=F', 'WTI Crude Oil', 75], ['BZ=F', 'Brent Crude Oil', 80], ['NG=F', 'Natural Gas', 3],
+  ['RB=F', 'RBOB Gasoline', 2.3], ['HO=F', 'Heating Oil', 2.5], ['ZC=F', 'Corn', 450],
+  ['ZW=F', 'Wheat', 600], ['ZS=F', 'Soybeans', 1100], ['ZM=F', 'Soybean Meal', 300],
+  ['ZL=F', 'Soybean Oil', 45], ['KC=F', 'Coffee', 300], ['SB=F', 'Sugar No. 11', 20],
+  ['CC=F', 'Cocoa', 7000], ['CT=F', 'Cotton', 70], ['LE=F', 'Live Cattle', 180],
+  ['HE=F', 'Lean Hogs', 90], ['HG=F', 'Copper', 5],
+].map(([sym, name, price]) =>
+  listed(String(sym), String(name), 'commodities', Number(price), 0.02, {
+    base: String(sym), sizeLabel: 'contracts', glyph: String(sym).slice(0, 2),
+  })
+);
 
 export const INSTRUMENTS: Instrument[] = [
   fx('EUR/USD', 'Euro / US Dollar', 1.1748, 0.0044),
@@ -91,6 +248,13 @@ export const INSTRUMENTS: Instrument[] = [
     sym, name, cat: 'stocks', base: sym, quote: 'USD', price, vol, digits: 2, pip: 0.01, spreadPips: 2,
     lotSize: 1, sizeLabel: 'shares', minSize: 1, step: 1, defaultSize: 10, color, ink, glyph: sym[0], mcap,
   })),
+  ...extraForex,
+  ...extraCrypto,
+  ...extraMetals,
+  ...extraStocks,
+  ...extraEtfs,
+  ...extraIndices,
+  ...extraCommodities,
 ];
 
 export const BY_SYM: Record<string, Instrument> = Object.fromEntries(INSTRUMENTS.map(i => [i.sym, i]));
@@ -101,6 +265,9 @@ export const CATS: { id: Cat | 'all'; label: string }[] = [
   { id: 'crypto', label: 'Crypto' },
   { id: 'metals', label: 'Metals' },
   { id: 'stocks', label: 'Stocks' },
+  { id: 'etfs', label: 'ETFs' },
+  { id: 'indices', label: 'Indices' },
+  { id: 'commodities', label: 'Commodities' },
 ];
 
 export const CURRENCY_SYMBOL: Record<string, string> = { EUR: '€', USD: '$', GBP: '£', JPY: '¥', AUD: 'A$', CAD: 'C$', CHF: 'Fr', NZD: 'NZ$' };
