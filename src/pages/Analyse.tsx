@@ -35,6 +35,13 @@ export function AiEntry({ sym, compact }: { sym?: string; compact?: boolean }) {
   );
 }
 
+function useNow(ms = 1000) {
+  const [n, setN] = useState(() => Date.now());
+  useEffect(() => { const t = window.setInterval(() => setN(Date.now()), ms); return () => window.clearInterval(t); }, [ms]);
+  return n;
+}
+const mmss = (ms: number) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+
 export function Analyse({ params }: { params: { sym?: string } }) {
   const st = useAiState();
   const { quotes } = useMarket();
@@ -43,9 +50,9 @@ export function Analyse({ params }: { params: { sym?: string } }) {
   const [step, setStep] = useState(0);
   const [res, setRes] = useState<AnalysisResult | null>(null);
   const ctl = useRef<AbortController | null>(null);
+  const now = useNow();
 
   useEffect(() => { if (params?.sym && BY_SYM[params.sym]) aiState.set({ sym: params.sym }); }, [params?.sym]);
-  // show last result for this market/timeframe if we have one
   useEffect(() => {
     const c = cachedAnalysis(st.sym, st.tf);
     setRes(c ?? null); setPhase(c ? 'done' : 'idle');
@@ -54,7 +61,7 @@ export function Analyse({ params }: { params: { sym?: string } }) {
   useEffect(() => {
     if (phase !== 'running') return;
     setStep(0);
-    const t = window.setInterval(() => setStep(s => Math.min(s + 1, STEPS.length - 1)), 620);
+    const t = window.setInterval(() => setStep(x => Math.min(x + 1, STEPS.length - 1)), 620);
     return () => window.clearInterval(t);
   }, [phase]);
 
@@ -73,9 +80,22 @@ export function Analyse({ params }: { params: { sym?: string } }) {
   const cancel = () => { ctl.current?.abort(); setPhase(res ? 'done' : 'idle'); };
 
   const i = BY_SYM[st.sym], q = quotes[st.sym];
+  const live = phase === 'done' && res;
+  const expired = !!live && now >= res!.validUntil;
+  const act = live && res!.action !== 'wait' && !expired ? res!.action : null;
+  const pipsOf = (a: number, b: number) => Math.max(1, Math.round(Math.abs(a - b) / i.pip));
+  const slPips = live ? pipsOf(res!.levels.entry, res!.levels.stopLoss) : 0;
+  const tpPips = live ? pipsOf(res!.levels.entry, res!.levels.takeProfit) : 0;
+  const openDemo = () => {
+    const side = res!.action as 'buy' | 'sell';
+    const go = () => nav.sheet('dorder', { sym: st.sym, side, slPips, tpPips });
+    if (mode === 'demo') go(); else { nav.switchMode('demo'); window.setTimeout(go, 1350); }
+  };
+  const label = phase === 'running' ? 'Analysing…' : phase === 'done' ? 'Re-analyse' : 'Analyse now';
+
   return (
     <div className="page-scroll with-bar ai-page">
-      <PageHeader title="AI Analyse" sub="Tap a market, get a read" right={<button className="circle-btn" onClick={() => nav.sheet('aiinfo')} aria-label="About AI Analyse"><Icon name="info" size={19} /></button>} />
+      <PageHeader title="AI Analyse" sub="Tap a market, get a call" right={<button className="circle-btn" onClick={() => nav.sheet('aiinfo')} aria-label="About AI Analyse"><Icon name="info" size={19} /></button>} />
 
       <button className="ai-pair card" onClick={() => nav.sheet('apicker')} disabled={phase === 'running'}>
         <AssetIcon sym={st.sym} size={46} />
@@ -83,14 +103,17 @@ export function Analyse({ params }: { params: { sym?: string } }) {
         <span className="ar-price"><b><LivePrice sym={st.sym} /></b><Delta v={q.change} plain /></span>
         <Icon name="chevD" size={18} sw={2.6} />
       </button>
-      <Chips value={st.tf} onChange={(tf: AiTF) => aiState.set({ tf })} options={AI_TFS.map(t => ({ id: t.id, label: t.label }))} />
+      <div className="ai-tf">
+        <small>Analyse for my timeframe</small>
+        <Chips value={st.tf} onChange={(tf: AiTF) => aiState.set({ tf })} options={AI_TFS.map(t => ({ id: t.id, label: t.label }))} />
+      </div>
 
       {phase === 'idle' && (
         <section className="ai-hero">
           <AiOrb size={150} />
           <h2>Ready when you are</h2>
-          <p>Analyse {st.sym} on the {AI_TFS.find(t => t.id === st.tf)!.label} chart. You get bias, key levels, scenarios and the reasons behind them.</p>
-          <div className="ai-bullets"><span><Icon name="target" size={15} /> Entry, stop &amp; target</span><span><Icon name="layers" size={15} /> Support &amp; resistance</span><span><Icon name="bolt" size={15} /> Bull / bear cases</span></div>
+          <p>Get a clear Buy, Sell or Wait call for {st.sym} on the {AI_TFS.find(t => t.id === st.tf)!.label} chart, with strength, levels and a validity timer.</p>
+          <div className="ai-bullets"><span><Icon name="bolt" size={15} /> Buy / Sell / Wait</span><span><Icon name="target" size={15} /> Entry, stop &amp; target</span><span><Icon name="clock" size={15} /> Signal timer</span></div>
         </section>
       )}
 
@@ -98,76 +121,134 @@ export function Analyse({ params }: { params: { sym?: string } }) {
         <section className="ai-hero running" aria-live="polite">
           <AiOrb size={150} busy />
           <h2>Analysing {st.sym}…</h2>
-          <ul className="ai-steps">{STEPS.map((s, k) => <li key={s} className={k < step ? 'done' : k === step ? 'now' : ''}><i>{k < step ? <Icon name="check" size={12} sw={3.4} /> : null}</i>{s}</li>)}</ul>
+          <ul className="ai-steps">{STEPS.map((x, k) => <li key={x} className={k < step ? 'done' : k === step ? 'now' : ''}><i>{k < step ? <Icon name="check" size={12} sw={3.4} /> : null}</i>{x}</li>)}</ul>
           <button className="link-btn" onClick={cancel}>Cancel</button>
         </section>
       )}
 
       {phase === 'error' && <Empty icon="info" title="Couldn't finish" text="Something went wrong while analysing. Try again." />}
-
-      {phase === 'done' && res && <Result r={res} />}
-
-      {phase === 'done' && res && (
-        <div className="split-btns ai-after">
-          <Button kind="soft" icon="rocket" full onClick={() => { nav.switchMode('demo'); window.setTimeout(() => nav.push('dasset', { sym: st.sym }), 1350); }}>{mode === 'demo' ? 'Trade in demo' : 'Practice in demo'}</Button>
-          <Button kind="soft" icon="candle" full onClick={() => nav.push('trade', { sym: st.sym })}>Plan trade</Button>
-        </div>
-      )}
+      {live && <Result r={res!} now={now} expired={expired} onRerun={run} />}
 
       <p className="fine">AI output can be wrong. Educational only, not investment advice.</p>
-      <div className="action-bar single">
-        <button className="act ai" onClick={run} disabled={phase === 'running'}>
-          <Icon name={phase === 'done' ? 'refresh' : 'sparkle'} size={20} sw={2.4} />
-          <span>{phase === 'running' ? 'Analysing…' : phase === 'done' ? 'Re-analyse' : 'Analyse now'}</span>
-        </button>
+      <div className="action-bar ai-bar">
+        {act ? (
+          <>
+            <button className={`act ${act}`} onClick={openDemo}><Icon name={act === 'buy' ? 'up' : 'down'} size={20} sw={3} /><span>{act === 'buy' ? 'Buy now' : 'Sell now'}<small>in demo, levels set</small></span></button>
+            <button className="act alt" onClick={run}><Icon name="refresh" size={19} sw={2.4} /><span>Re-analyse</span></button>
+          </>
+        ) : (
+          <button className="act ai" style={{ gridColumn: '1 / -1' }} onClick={run} disabled={phase === 'running'}>
+            <Icon name={phase === 'done' ? 'refresh' : 'sparkle'} size={20} sw={2.4} /><span>{expired ? 'Signal expired · Re-analyse' : label}</span>
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
-function Result({ r }: { r: AnalysisResult }) {
+function StrengthMeter({ v, tone }: { v: number; tone: string }) {
+  const on = Math.round(v / 10);
+  return <span className={`meter ${tone}`} aria-label={`Signal strength ${v}%`}>{Array.from({ length: 10 }, (_, k) => <i key={k} className={k < on ? 'on' : ''} style={{ animationDelay: `${k * 45}ms` }} />)}</span>;
+}
+
+function Result({ r, now, expired, onRerun }: { r: AnalysisResult; now: number; expired: boolean; onRerun: () => void }) {
   const i = BY_SYM[r.sym];
-  const tone = r.bias === 'bullish' ? 'up' : r.bias === 'bearish' ? 'down' : 'flat';
+  const q = useMarket().quotes[r.sym];
+  const tone = r.action === 'buy' ? 'up' : r.action === 'sell' ? 'down' : 'flat';
   const L = r.levels;
+  const left = r.validUntil - now, total = r.validUntil - r.at;
+  const frac = Math.max(0, Math.min(1, left / total));
+  const side = r.action === 'sell' ? 'sell' : 'buy';
+  const unit = i.cat === 'forex' ? 'pips' : 'pts';
+  const dist = (n: number) => `${Math.round(Math.abs(n - L.entry) / i.pip).toLocaleString()} ${unit}`;
+  const entryPx = r.action === 'sell' ? q.bid : q.ask;
+  const copy = () => {
+    const txt = `${r.action.toUpperCase()} ${r.sym} (${r.tf})\nEntry ${fmtPrice(r.sym, L.entry)}\nSL ${fmtPrice(r.sym, L.stopLoss)}\nTP ${fmtPrice(r.sym, L.takeProfit)}`;
+    navigator.clipboard?.writeText(txt).then(() => toast.push({ title: 'Levels copied', tone: 'ok', icon: 'copy' }), () => toast.push({ title: 'Copy not available', tone: 'bad', icon: 'info' }));
+  };
+  // price ladder (to scale)
+  const pts = [L.takeProfit2 ?? L.takeProfit, L.takeProfit, L.entry, L.stopLoss];
+  const hi = Math.max(...pts), lo = Math.min(...pts), span = Math.max(1e-9, hi - lo);
+  const pos = (v: number) => ((hi - v) / span) * 100;
+
   return (
-    <div className="ai-result">
-      <section className={`card ai-verdict ${tone}`}>
+    <div className={`ai-result ${expired ? 'stale' : ''}`}>
+      <section className={`card ai-call ${tone}`}>
         <div className="av-top">
-          <span className={`av-bias ${tone}`}><Icon name={tone === 'up' ? 'up' : tone === 'down' ? 'down' : 'swap'} size={16} sw={3} /> {r.bias}</span>
-          {r.source === 'placeholder' && <span className="ai-preview">Preview</span>}
-          <small>{ago(r.at)}</small>
+          <span className="call-tag">{expired ? 'EXPIRED' : r.action === 'wait' ? 'NO TRADE' : 'TRADE NOW'}</span>
+          {r.source === 'placeholder' ? <span className="ai-preview">Preview</span> : <span className="ai-preview m">AI assisted</span>}
+          <small>{r.sym} · {r.tf}</small>
         </div>
-        <h2>{r.headline}</h2>
-        <div className="av-conf" style={{ ['--p' as any]: `${r.confidence}%` }}>
-          <span className="conf-ring"><b>{r.confidence}</b><small>%</small></span>
-          <div><b>Confidence</b><small>How strongly the signals agree</small></div>
+        <div className="call-row">
+          <b className="call-word">{r.action === 'buy' ? 'BUY' : r.action === 'sell' ? 'SELL' : 'WAIT'}</b>
+          <span>{r.headline}</span>
         </div>
-        <p>{r.summary}</p>
+        <div className="call-stats">
+          <div><small>Signal strength</small><b>{r.strength}%</b><StrengthMeter v={r.strength} tone={tone} /></div>
+          <div><small>Setup window</small><b>{r.window}</b></div>
+          <div><small>Risk / reward</small><b>1 : {r.rr}</b></div>
+        </div>
       </section>
 
-      <SectionHead title="Key levels" sub={`Suggested for ${r.tf} · ${r.sym}`} />
-      <div className="ai-levels">
-        <div className="lv entry"><small>Entry</small><b>{fmtPrice(r.sym, L.entry)}</b></div>
-        <div className="lv sl"><small>Stop loss</small><b>{fmtPrice(r.sym, L.stopLoss)}</b></div>
-        <div className="lv tp"><small>Take profit</small><b>{fmtPrice(r.sym, L.takeProfit)}</b></div>
-      </div>
+      <section className={`card ai-valid ${expired ? 'off' : left < 60000 ? 'low' : ''}`}>
+        <span className="valid-ring" style={{ ['--p' as any]: `${frac * 100}%` }}><Icon name="clock" size={22} /></span>
+        <div><b>{expired ? 'Signal expired' : 'Signal validity'}</b><small>{expired ? 'Prices moved on. Run a fresh analysis.' : 'Re-check price, spread and event risk before entry.'}</small></div>
+        {expired ? <button className="pill-btn" onClick={onRerun}>Refresh</button> : <b className="valid-time">{mmss(left)}</b>}
+      </section>
+
+      {r.mtf && (
+        <>
+          <SectionHead title="Timeframe check" sub="Do the other timeframes agree?" />
+          <div className="ai-mtf">
+            {r.mtf.map(m => <div key={m.tf} className={`${m.bias} ${m.tf === r.tf ? 'cur' : ''}`}><small>{AI_TFS.find(t => t.id === m.tf)!.label}</small><b>{m.bias === 'bullish' ? 'Buy' : m.bias === 'bearish' ? 'Sell' : 'Flat'}</b></div>)}
+          </div>
+        </>
+      )}
+
+      {r.action !== 'wait' && (
+        <>
+          <SectionHead title="Trade levels" action="Copy" onAction={copy} />
+          <div className="card ai-ladder">
+            <div className="ladder-rail">
+              {([['TP2', L.takeProfit2, 'tp'], ['TP1', L.takeProfit, 'tp'], ['Entry', L.entry, 'en'], ['SL', L.stopLoss, 'sl']] as const).filter(x => x[1] !== undefined).map(([lab, v, k]) => (
+                <div key={lab} className={`rung ${k}`} style={{ top: `${pos(v as number)}%` }}><i /><span>{lab}</span></div>
+              ))}
+            </div>
+            <div className="ladder-list">
+              <div className="lv entry"><small>Entry · {side === 'buy' ? 'ask' : 'bid'} side</small><b>{fmtPrice(r.sym, entryPx)}</b></div>
+              <div className="lv sl"><small>Stop loss · {dist(L.stopLoss)}</small><b>{fmtPrice(r.sym, L.stopLoss)}</b></div>
+              <div className="lv tp"><small>Take profit 1 · {dist(L.takeProfit)}</small><b>{fmtPrice(r.sym, L.takeProfit)}</b></div>
+              {L.takeProfit2 !== undefined && <div className="lv tp"><small>Take profit 2 · {dist(L.takeProfit2)}</small><b>{fmtPrice(r.sym, L.takeProfit2)}</b></div>}
+            </div>
+          </div>
+        </>
+      )}
+
       <div className="card ai-sr">
         <div><small>Support</small><b className="down">{fmtPrice(r.sym, L.support)}</b></div>
         <span className="sr-bar"><i style={{ left: `${Math.min(96, Math.max(4, ((L.entry - L.support) / Math.max(1e-9, L.resistance - L.support)) * 100))}%` }} /></span>
         <div style={{ textAlign: 'right' }}><small>Resistance</small><b className="up">{fmtPrice(r.sym, L.resistance)}</b></div>
       </div>
 
+      <SectionHead title="Why this setup" />
+      <ol className="ai-why">{r.reasons.map(x => <li key={x}><i /> <span>{x}</span></li>)}</ol>
+      <p className="ai-sum">{r.summary}</p>
+
       <SectionHead title="Scenarios" />
       <div className="ai-scen">
-        <div className="card sc up"><span><Icon name="up" size={16} sw={3} /> Bull case</span><p>{r.scenarios.bull}</p></div>
-        <div className="card sc down"><span><Icon name="down" size={16} sw={3} /> Bear case</span><p>{r.scenarios.bear}</p></div>
+        <div className="card sc up"><span><Icon name="up" size={16} sw={3} /> If it goes up</span><p>{r.scenarios.bull}</p></div>
+        <div className="card sc down"><span><Icon name="down" size={16} sw={3} /> If it drops</span><p>{r.scenarios.bear}</p></div>
       </div>
 
-      <SectionHead title="Why" sub="Signals behind the read" />
+      <SectionHead title="Signals" sub="What the indicators say" />
       <div className="list card-list">
         {r.factors.map(f => <div key={f.label} className="ai-factor"><i className={f.tone} /><span><b>{f.label}</b></span><em className={f.tone}>{f.detail}</em></div>)}
       </div>
 
+      <div className="split-btns ai-after">
+        <Button kind="soft" icon="candle" full onClick={() => nav.push('trade', { sym: r.sym, side: r.action === 'sell' ? 'sell' : 'buy', slPips: Math.round(Math.abs(L.entry - L.stopLoss) / i.pip), tpPips: Math.round(Math.abs(L.takeProfit - L.entry) / i.pip) })}>Plan trade</Button>
+        <Button kind="soft" icon="bell" full onClick={() => nav.sheet('alert', { sym: r.sym })}>Set alert</Button>
+      </div>
       <SectionHead title="Watch out for" />
       <ul className="ai-risks">{r.risks.map(x => <li key={x}><Icon name="shield" size={15} /> {x}</li>)}</ul>
     </div>
@@ -207,7 +288,7 @@ export function AiInfoSheet({ close }: { params: any; close: () => void }) {
       <SheetHead title="About AI Analyse" onClose={close} />
       <div className="prose-sheet">
         <div className="ai-info-orb"><AiOrb size={96} /></div>
-        <p>Pick a market and timeframe, then tap <b>Analyse now</b>. You get a bias, confidence, suggested levels, bull and bear scenarios and the signals behind them.</p>
+        <p>Pick a market and timeframe, then tap <b>Analyse now</b>. You get a clear Buy, Sell or Wait call with signal strength, levels, a validity timer and the reasons behind it.</p>
         <p>Results are an aid for learning and planning. They can be wrong, and nothing here is investment advice.</p>
       </div>
       <Button full onClick={close}>Got it</Button>

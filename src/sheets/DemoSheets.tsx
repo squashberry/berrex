@@ -50,10 +50,10 @@ export function DOrder({ params, close }: P) {
   const [price, setPrice] = useState(0);
   const [touched, setTouched] = useState(false);
   const base = i.cat === 'forex' ? 30 : i.cat === 'metals' ? 150 : Math.max(1, Math.round((q.price * 0.008) / i.pip));
-  const [slOn, setSlOn] = useState(false);
-  const [tpOn, setTpOn] = useState(false);
-  const [slD, setSlD] = useState(base);
-  const [tpD, setTpD] = useState(base * 2);
+  const [slOn, setSlOn] = useState(!!params.slPips);
+  const [tpOn, setTpOn] = useState(!!params.tpPips);
+  const [slD, setSlD] = useState<number>(params.slPips ?? base);
+  const [tpD, setTpD] = useState<number>(params.tpPips ?? base * 2);
   const unit = i.cat === 'forex' ? 'pips' : 'pts';
 
   useEffect(() => {

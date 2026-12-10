@@ -25,7 +25,7 @@ function planMath(sym: string, side: Side, type: Type, size: number, limitPrice:
   return { entry, units, sl, tp, risk, reward, rr: risk && reward ? reward / risk : undefined, spreadCost, notional, margin: notional / lev, q };
 }
 
-export function TradePlan({ params }: { params: { sym: string; side?: Side } }) {
+export function TradePlan({ params }: { params: { sym: string; side?: Side; slPips?: number; tpPips?: number } }) {
   const sym = params.sym;
   const i = BY_SYM[sym];
   const q = useQuote(sym);
@@ -33,11 +33,11 @@ export function TradePlan({ params }: { params: { sym: string; side?: Side } }) 
   const [type, setType] = useState<Type>('market');
   const [size, setSize] = useState(i.defaultSize);
   const [limitPrice, setLimitPrice] = useState(q.price);
-  const [slOn, setSlOn] = useState(false);
-  const [tpOn, setTpOn] = useState(false);
+  const [slOn, setSlOn] = useState(!!params.slPips);
+  const [tpOn, setTpOn] = useState(!!params.tpPips);
   const stopDefault = i.cat === 'forex' ? 30 : i.cat === 'metals' ? 150 : Math.round((q.price * 0.01) / i.pip);
-  const [slPips, setSlPips] = useState(stopDefault);
-  const [tpPips, setTpPips] = useState(stopDefault * 2);
+  const [slPips, setSlPips] = useState<number>(params.slPips ?? stopDefault);
+  const [tpPips, setTpPips] = useState<number>(params.tpPips ?? stopDefault * 2);
   const [lev, setLev] = useState(i.cat === 'stocks' ? 5 : 50);
   const [touchedPrice, setTouched] = useState(false);
 
