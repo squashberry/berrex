@@ -8,6 +8,7 @@ import { useSettings, settings } from '../store/settings';
 import { usePortfolio } from '../store/portfolio';
 import { useMarket } from '../engine/market';
 import { calendar, stories } from '../engine/content';
+import { useLiveData } from '../engine/live';
 import { useAccount } from '../store/demo';
 import { greeting, usd, dayLabel, clock } from '../lib/fmt';
 
@@ -88,14 +89,15 @@ function PromoCarousel() {
 export function Home() {
   const s = useSettings();
   const m = useMarket();
+  const live = useLiveData();
   const quotes = m.quotes;
   const movers = useMemo(() => [...Object.values(quotes)].sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, 6), [quotes]);
   const breadth = useMemo(() => {
     const all = Object.values(quotes); const up = all.filter(q => q.change >= 0).length;
     return { up, down: all.length - up, value: (up - (all.length - up)) / all.length };
   }, [quotes]);
-  const news = useMemo(() => stories(quotes).slice(0, 3), [quotes]);
-  const events = useMemo(() => calendar().slice(0, 3), []);
+  const news = useMemo(() => stories().slice(0, 3), [quotes, live.newsUpdatedAt]);
+  const events = useMemo(() => calendar().slice(0, 3), [live.calendarUpdatedAt]);
   const watch = s.watch.filter(w => quotes[w]).slice(0, 5);
   const name = s.profile?.name?.split(' ')[0] ?? 'trader';
   const mood = breadth.value > 0.35 ? 'Greed' : breadth.value > 0.1 ? 'Optimistic' : breadth.value < -0.35 ? 'Fear' : breadth.value < -0.1 ? 'Cautious' : 'Neutral';
