@@ -1,105 +1,68 @@
 # BerreX
 
-BerreX is an iOS-inspired forex market intelligence PWA: a market desk for prices, charts, macro events, news, watchlists, alerts, conversion tools and AI explanations.
+A glossy, yellow-accented markets app with a built-in **Demo Arena** for practice trading and an **AI Analyse** screen ready for your own model.
 
-## Current product surface
+React 19 · TypeScript · Vite. No backend: prices come from a simulated market feed, so everything works offline.
 
-- Animated Telegram-style launch splash
-- Liquid-glass floating navigation
-- Home market desk with focus pair, watchlist and movers
-- Full market terminal with animated candlesticks, 1m/5m/15m/1h/4h/1D timeframes, SMA/EMA/RSI/MACD readouts, currency strength and session status
-- Pair intelligence with chart, high/low, bias, AI explanation and quick tools
-- Search / quick-find popup
-- Currency converter popup
-- Local price-alert list
-- Economic calendar popup
-- Notifications center
-- Market Lab: screener, currency heatmap, derived sentiment, correlation matrix, risk/position sizing, pip tools, macro radar, news-to-price reaction cards, local portfolio exposure, trade journal, saved screens and market ideas
-- Newsroom with featured story + article reader
-- Light/dark appearance
-- Responsive desktop/mobile layout
-- Installable PWA shell
-- GitHub Pages deployment
+## Features
 
-## Market-data providers
+**Main app**
+- Animated looping logo, splash and onboarding
+- Home with portfolio card, watchlist, top movers, market pulse, calendar and headlines
+- Markets for forex, crypto, metals and stocks, with line and candle charts and technical indicators
+- Trade-plan ticket (market, limit, stop, stop loss, take profit), wallet and holdings, price alerts
+- Tools: risk calculator, converter, heatmap, currency strength, compare, calendar, news, lessons with quizzes
+- Light and dark themes. Pages and popups stack on top of each other.
 
-BerreX now has provider adapters for:
+**Demo Arena** (the yellow section, switched from the centre tab button)
+- $10,000 virtual account with market, limit and stop orders
+- Stop loss and take profit, leverage, partial close, margin calls
+- Equity curve, trade history, levels, XP and badges
 
-- Financial Modeling Prep (FMP): batch forex quotes, forex news and economic calendar.
-- Twelve Data: historical forex time series and currency conversion.
-- Optional Cloudflare Worker proxy: worker/ keeps provider keys server-side and adds short shared caches.
-- Optional Supabase workspace/social layer: supabase/schema.sql provides RLS-protected workspace and community-idea tables.
+**AI Analyse**
+- Pick any market and timeframe, get a Buy, Sell or Wait call with signal strength, a validity countdown, a timeframe check, trade levels and reasons
+- "Buy now" / "Sell now" opens a demo order with stop loss and take profit already filled in
 
-FMP documents real-time forex quotes, batch forex quotes, forex news and economic-calendar endpoints. Twelve Data documents forex time series and currency-conversion endpoints.
-
-Provider references:
-- https://site.financialmodelingprep.com/developer/docs
-- https://twelvedata.com/docs
-
-### Configure locally
-
-Copy `.env.example` to `.env.local` and set:
-
-```text
-VITE_FMP_API_KEY=
-VITE_TWELVEDATA_API_KEY=
-VITE_MARKET_API_URL=
-VITE_AI_ENDPOINT=
-VITE_SUPABASE_URL=
-VITE_SUPABASE_PUBLISHABLE_KEY=
-VITE_SOCIAL_API_URL=
-VITE_EXNESS_REFERRAL_URL=
-```
-
-**Security:** Vite `VITE_*` variables are embedded into the browser bundle. Do not treat them as server-side secrets. For a public production deployment, put FMP/Twelve Data requests behind a Cloudflare Worker or another backend and expose only your own API endpoint to the browser.
-
-If no provider key is configured, BerreX intentionally falls back to a local preview stream so the UI remains usable.
-
-## API usage
-
-The FMP allowance supplied for this project is limited, so BerreX avoids aggressive client polling. Provider data is loaded on startup and refreshed periodically when a provider/proxy is configured; when no provider key is configured the local preview stream is used. A production backend should cache shared provider responses so multiple visitors do not multiply API calls.
-
-## Cloudflare data proxy
-
-For a public Pages deployment, deploy `worker/` as a separate Cloudflare Worker and add the secrets `FMP_API_KEY` and optionally `TWELVE_DATA_API_KEY`. Set the BerreX build variable `VITE_MARKET_API_URL` to the Worker URL. The browser then calls `/quotes`, `/news`, `/calendar`, `/candles` and `/convert` without exposing provider keys. In GitHub, add `VITE_MARKET_API_URL` as a repository variable so the Pages workflow injects the public Worker URL at build time.
-
-## Run locally
+## Run it
 
 ```bash
 npm install
-npm run dev
+npm run dev      # development
+npm run build    # type-check and production build
+npm run preview  # serve the build
 ```
 
-## Build
+## Connect your AI model
 
-```bash
-npm run build
+All AI wiring lives in `src/engine/ai.ts`. The UI only calls `requestAnalysis()`. Replace the marked block inside it with a call to your model and return an `AnalysisResult`.
+
+The request you receive has the market, timeframe, current price and the last 120 candles. Your result must include:
+
+| Field | Meaning |
+| --- | --- |
+| `action` | `'buy'`, `'sell'` or `'wait'` |
+| `strength` | 0 to 100 |
+| `at`, `validUntil` | Timestamps in ms. You choose how long the signal stays valid; a missing or earlier-than-`at` value shows as expired |
+| `window`, `rr` | Expected holding time (text) and reward-to-risk ratio |
+| `levels` | Entry, stop loss, take profit, support, resistance (second take profit optional) |
+| `reasons`, `factors`, `scenarios`, `risks`, `summary`, `headline`, `bias` | Text shown in the report |
+| `mtf` | Optional: what each timeframe says |
+| `source` | Set to `'model'` to remove the yellow "Preview" tag |
+
+Until you replace it, a placeholder built from simple indicators is shown, marked "Preview".
+
+## Project layout
+
+```
+src/engine/   market simulator, instruments, indicators, AI seam, content
+src/store/    navigation, settings, demo account, toasts
+src/pages/    screens (Home, Markets, Asset, Analyse, Demo, ...)
+src/sheets/   popups and dialogs
+src/ui/       logo, charts, shared components
 ```
 
-## GitHub Pages
+## Notes
 
-The repository includes `.github/workflows/deploy.yml`.
-
-Repository:
-https://github.com/squashberry/berrex
-
-Planned public site:
-https://squashberry.github.io/berrex/
-
-## Design direction
-
-The interface is inspired by modern Apple platform conventions: floating navigation, translucent materials, rounded sheets, strong hierarchy and restrained glass effects. It is an independent BerreX design, not an Apple clone.
-
-## Exness referral
-
-Set `VITE_EXNESS_REFERRAL_URL` to your partner URL. The default is the public Exness website.
-
-## Disclaimer
-
-BerreX is an informational market tool and referral surface, not a trade-execution platform or licensed financial adviser. Market data, news and AI-generated explanations can be incomplete or delayed.
-
-## Market Lab
-
-Market Lab consolidates the expanded product surface: live-feed-aware screening, currency heatmap, derived sentiment, correlation, risk and position sizing, pip tools, macro countdowns, news-to-price reaction, browser alerts, saved workspace, journal, market ideas, optional cloud sync, manual portfolio exposure, saved screens and source-status checks.
-
-Public production still requires a configured FMP/Twelve Data provider or VITE_MARKET_API_URL. Use the Cloudflare Worker for provider-key protection. Authenticated cloud workspace/community requires a dedicated BerreX Supabase project with VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.
+- Prices are simulated and for education only. Nothing here is investment advice.
+- `worker/`, `supabase/` and `DESIGN_REFERENCE.md` belong to the previous version of the app and are not used by the current one.
+- GitHub Pages deploy: `.github/workflows/deploy.yml` builds with the `/berrex/` base path.
