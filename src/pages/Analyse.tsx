@@ -81,7 +81,7 @@ export function Analyse({ params }: { params: { sym?: string } }) {
 
   const i = BY_SYM[st.sym], q = quotes[st.sym];
   const live = phase === 'done' && res;
-  const expired = !!live && now >= res!.validUntil;
+  const expired = !!live && (!Number.isFinite(res!.validUntil) || res!.validUntil <= res!.at || now >= res!.validUntil);
   const act = live && res!.action !== 'wait' && !expired ? res!.action : null;
   const pipsOf = (a: number, b: number) => Math.max(1, Math.round(Math.abs(a - b) / i.pip));
   const slPips = live ? pipsOf(res!.levels.entry, res!.levels.stopLoss) : 0;
@@ -156,7 +156,7 @@ function Result({ r, now, expired, onRerun }: { r: AnalysisResult; now: number; 
   const q = useMarket().quotes[r.sym];
   const tone = r.action === 'buy' ? 'up' : r.action === 'sell' ? 'down' : 'flat';
   const L = r.levels;
-  const left = r.validUntil - now, total = r.validUntil - r.at;
+  const left = r.validUntil - now, total = Math.max(1, r.validUntil - r.at);
   const frac = Math.max(0, Math.min(1, left / total));
   const side = r.action === 'sell' ? 'sell' : 'buy';
   const unit = i.cat === 'forex' ? 'pips' : 'pts';
