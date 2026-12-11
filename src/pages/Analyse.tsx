@@ -171,7 +171,7 @@ function Result({ r, now, expired, onRerun }: { r: AnalysisResult; now: number; 
   const side = r.action === 'sell' ? 'sell' : 'buy';
   const unit = i.cat === 'forex' ? 'pips' : 'pts';
   const dist = (n: number) => `${Math.round(Math.abs(n - L.entry) / i.pip).toLocaleString()} ${unit}`;
-  const entryPx = r.action === 'sell' ? q.bid : q.ask;
+  const entryPx = L.entry;
   const copy = () => {
     const txt = `${r.action.toUpperCase()} ${r.sym} (${r.tf})\nEntry ${fmtPrice(r.sym, L.entry)}\nSL ${fmtPrice(r.sym, L.stopLoss)}\nTP ${fmtPrice(r.sym, L.takeProfit)}`;
     navigator.clipboard?.writeText(txt).then(() => toast.push({ title: 'Levels copied', tone: 'ok', icon: 'copy' }), () => toast.push({ title: 'Copy not available', tone: 'bad', icon: 'info' }));
@@ -185,7 +185,7 @@ function Result({ r, now, expired, onRerun }: { r: AnalysisResult; now: number; 
     <div className={`ai-result ${expired ? 'stale' : ''}`}>
       <section className={`card ai-call ${tone}`}>
         <div className="av-top">
-          <span className="call-tag">{expired ? 'EXPIRED' : r.action === 'wait' ? 'NO TRADE' : 'TRADE NOW'}</span>
+          <span className="call-tag">{expired ? 'EXPIRED' : r.action === 'wait' ? 'NO TRADE' : 'RISK-CHECKED SETUP'}</span>
           {r.source === 'placeholder' ? <span className="ai-preview">Preview</span> : <span className="ai-preview m">AI assisted</span>}
           <small>{r.sym} · {r.tf}</small>
         </div>
@@ -194,7 +194,7 @@ function Result({ r, now, expired, onRerun }: { r: AnalysisResult; now: number; 
           <span>{r.headline}</span>
         </div>
         <div className="call-stats">
-          <div><small>Signal strength</small><b>{r.strength}%</b><StrengthMeter v={r.strength} tone={tone} /></div>
+          <div><small>Evidence score</small><b>{r.strength}%</b><StrengthMeter v={r.strength} tone={tone} /><small>Rules-based score, not win probability</small></div>
           <div><small>Setup window</small><b>{r.window}</b></div>
           <div><small>Risk / reward</small><b>1 : {r.rr}</b></div>
         </div>
@@ -210,7 +210,7 @@ function Result({ r, now, expired, onRerun }: { r: AnalysisResult; now: number; 
         <>
           <SectionHead title="Timeframe check" sub="Do the other timeframes agree?" />
           <div className="ai-mtf">
-            {r.mtf.map(m => <div key={m.tf} className={`${m.bias} ${m.tf === r.tf ? 'cur' : ''}`}><small>{AI_TFS.find(t => t.id === m.tf)!.label}</small><b>{m.bias === 'bullish' ? 'Buy' : m.bias === 'bearish' ? 'Sell' : 'Flat'}</b></div>)}
+            {r.mtf.map(m => <div key={m.tf} className={`${m.bias} ${m.tf === r.tf ? 'cur' : ''}`}><small>{AI_TFS.find(t => t.id === m.tf)!.label} · {m.relation === 'higher' ? 'Higher' : 'Entry context'}</small><b>{m.bias === 'bullish' ? 'Buy' : m.bias === 'bearish' ? 'Sell' : 'Flat'}</b></div>)}
           </div>
         </>
       )}
