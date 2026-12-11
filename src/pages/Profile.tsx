@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { AiOrb } from './Analyse';
 import { PlanChip } from './Plans';
-import { PLANS } from '../engine/plans';
+import { PLANS, currentPlan } from '../engine/plans';
 import { Avatar } from '../ui/shared';
 import { Toggle } from '../ui/kit';
 import { Icon, type IconName } from '../lib/icons';
@@ -26,6 +26,7 @@ export function Profile() {
   const lv = level(d.xp);
   const done = badges(d).filter(b => b.done).length;
   const joined = s.profile ? new Date(s.profile.joined).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '';
+  const activePlan = currentPlan();
   return (
     <div className="page-scroll">
       <div className="page-title top"><h1>Profile</h1><small>Your workspace on this device</small></div>
@@ -44,7 +45,7 @@ export function Profile() {
 
       <button className="card pro-card" onClick={() => nav.push('plans')}>
         <AiOrb size={52} />
-        <span><b>{s.sub && s.sub.plan !== 'free' ? `BerreX ${PLANS[s.sub.plan].name}` : 'Go Pro'}</b><small>{s.sub && s.sub.plan !== 'free' ? 'Manage your plan' : 'No ads, deeper analysis, signal alerts'}</small></span>
+        <span><b>{activePlan !== 'free' ? `BerreX ${PLANS[activePlan].name}` : 'Go Pro'}</b><small>{activePlan !== 'free' ? (s.sub?.expiresAt ? `Active until ${new Date(s.sub.expiresAt).toLocaleDateString()}` : 'Manage your plan') : 'No ads, deeper analysis, signal alerts'}</small></span>
         <span className="ai-go"><Icon name="chevR" size={18} sw={2.8} /></span>
         <i className="shine" />
       </button>
