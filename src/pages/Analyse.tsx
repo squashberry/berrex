@@ -4,7 +4,7 @@ import { AssetIcon, Button, Chips, Delta, Empty, LivePrice, PageHeader, SectionH
 import { Icon } from '../lib/icons';
 import { INSTRUMENTS, BY_SYM } from '../engine/instruments';
 import { fmtPrice, useMarket } from '../engine/market';
-import { AI_TFS, aiState, buildRequest, checkDailyLimit, nextLocalMidnight, type DailyLimit, cachedAnalysis, rememberAnalysis, requestAnalysis, useAiState, type AiTF, type AnalysisResult } from '../engine/ai';
+import { AI_TFS, aiState, buildRequest, checkDailyLimit, nextUtcMidnight, type DailyLimit, cachedAnalysis, rememberAnalysis, requestAnalysis, useAiState, type AiTF, type AnalysisResult } from '../engine/ai';
 import { nav, useNav } from '../store/nav';
 import { SheetHead } from '../sheets/Sheets';
 import { toast } from '../store/toast';
@@ -319,7 +319,7 @@ function useCountdown(to: number) {
 export function AiLimitDialog({ params, close }: { params: Partial<DailyLimit>; close: () => void }) {
   const limit = Math.max(1, params.limit ?? 3);
   const used = Math.min(limit, params.used ?? limit);
-  const t = useCountdown(params.resetAt ?? nextLocalMidnight());
+  const t = useCountdown(params.resetAt ?? nextUtcMidnight());
   const subscribe = () => { nav.closeAllSheets(); window.setTimeout(() => nav.push('plans', { focus: 'plus' }), 320); };
   return (
     <div className="dialog-body center ai-limit">

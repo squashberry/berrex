@@ -53,16 +53,18 @@ function biasFromScore(score: number): Bias {
 /**
  * DAILY LIMIT SEAM. UI only: BerreX does not count analyses itself.
  * Return `blocked: true` when the user has used up today's analyses and the
- * "daily limit" popup shows. `resetAt` is a ms timestamp (default: next local
+ * "daily limit" popup shows. `resetAt` is a ms timestamp (default: next UTC
  * midnight). You can also reject requestAnalysis() with
  * `Object.assign(new Error('limit'), { code: 'daily_limit', info })` and the
  * page shows the same popup. Build with VITE_AI_LIMIT_PREVIEW=1 to see it now.
  */
 export type DailyLimit = { blocked: boolean; used: number; limit: number; resetAt: number };
+/** The worker resets the daily cap at midnight UTC. */
+export function nextUtcMidnight() { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.getTime(); }
 export function nextLocalMidnight() { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); }
 export function checkDailyLimit(): DailyLimit {
   const preview = (import.meta.env as unknown as Record<string, string | undefined>).VITE_AI_LIMIT_PREVIEW === '1';
-  return { blocked: preview, used: 3, limit: 3, resetAt: nextLocalMidnight() };
+  return { blocked: preview, used: 3, limit: 3, resetAt: nextUtcMidnight() };
 }
 
 export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisResult> {
@@ -96,6 +98,15 @@ export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisRes
   let body: any;
   try { body = await response.json(); }
   catch { throw new Error('Cloudflare AI returned an unreadable response.'); }
+  if (response.status === 429 || body?.error === 'DAILY_LIMIT_REACHED') {
+    // The worker's daily cap: show the limit popup instead of a failure toast.
+    const q = body?.quota ?? {};
+    const limit = Number(q.limit) > 0 ? Number(q.limit) : 5;
+    const raw = q.resetAt ?? q.reset_at ?? q.resetsAt ?? q.reset;
+    const parsed = typeof raw === 'number' ? (raw < 1e12 ? raw * 1000 : raw) : Date.parse(String(raw ?? ''));
+    const info: DailyLimit = { blocked: true, used: Number(q.used) > 0 ? Number(q.used) : limit, limit, resetAt: Number.isFinite(parsed) && parsed > Date.now() ? parsed : nextUtcMidnight() };
+    throw Object.assign(new Error(body?.message || 'Daily AI limit reached.'), { code: 'daily_limit', info });
+  }
   if (!response.ok) throw new Error(body?.message || body?.error || body?.detail || `Cloudflare AI returned HTTP ${response.status}`);
 
   const trade = body?.trade;
