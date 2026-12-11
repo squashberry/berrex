@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { UpgradeCard } from './Plans';
 import { AssetIcon, Button, Chips, Delta, Empty, LivePrice, PageHeader, SectionHead } from '../ui/kit';
 import { Icon } from '../lib/icons';
 import { INSTRUMENTS, BY_SYM } from '../engine/instruments';
@@ -245,6 +246,7 @@ function Result({ r, now, expired, onRerun }: { r: AnalysisResult; now: number; 
         {r.factors.map(f => <div key={f.label} className="ai-factor"><i className={f.tone} /><span><b>{f.label}</b></span><em className={f.tone}>{f.detail}</em></div>)}
       </div>
 
+      <UpgradeCard plan="plus" title="Go deeper with Pro Plus" text="Longer breakdowns and automatic high-strength signal alerts." />
       <div className="split-btns ai-after">
         <Button kind="soft" icon="candle" full onClick={() => nav.push('trade', { sym: r.sym, side: r.action === 'sell' ? 'sell' : 'buy', slPips: Math.round(Math.abs(L.entry - L.stopLoss) / i.pip), tpPips: Math.round(Math.abs(L.takeProfit - L.entry) / i.pip) })}>Plan trade</Button>
         <Button kind="soft" icon="bell" full onClick={() => nav.sheet('alert', { sym: r.sym })}>Set alert</Button>

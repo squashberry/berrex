@@ -27,6 +27,7 @@ export type Settings = {
   lessons: string[];
   brokerUrl: string;
   lastTip: number;
+  sub?: { plan: 'free' | 'pro' | 'plus'; period: 'monthly' | 'yearly'; since: number };
 };
 
 export const settings = createStore<Settings>('settings', {

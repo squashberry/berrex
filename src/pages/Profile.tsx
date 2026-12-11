@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { AiOrb } from './Analyse';
+import { PlanChip } from './Plans';
+import { PLANS } from '../engine/plans';
 import { Avatar } from '../ui/shared';
 import { Toggle } from '../ui/kit';
 import { Icon, type IconName } from '../lib/icons';
@@ -28,7 +31,7 @@ export function Profile() {
       <div className="page-title top"><h1>Profile</h1><small>Your workspace on this device</small></div>
       <section className="card profile-card">
         <Avatar size={64} onClick={() => nav.sheet('editProfile')} />
-        <div><b>{s.profile?.name ?? 'Guest'}</b><small>{s.profile?.email || 'Guest profile'}</small><small>Member since {joined}</small></div>
+        <div><b>{s.profile?.name ?? 'Guest'} <PlanChip /></b><small>{s.profile?.email || 'Guest profile'}</small><small>Member since {joined}</small></div>
         <button className="circle-btn y" onClick={() => nav.sheet('editProfile')} aria-label="Edit profile"><Icon name="edit" size={18} /></button>
       </section>
 
@@ -38,6 +41,13 @@ export function Profile() {
         <div><b>{s.lessons.length}</b><small>Lessons</small></div>
         <div><b>{done}</b><small>Badges</small></div>
       </section>
+
+      <button className="card pro-card" onClick={() => nav.push('plans')}>
+        <AiOrb size={52} />
+        <span><b>{s.sub && s.sub.plan !== 'free' ? `BerreX ${PLANS[s.sub.plan].name}` : 'Go Pro'}</b><small>{s.sub && s.sub.plan !== 'free' ? 'Manage your plan' : 'No ads, deeper analysis, signal alerts'}</small></span>
+        <span className="ai-go"><Icon name="chevR" size={18} sw={2.8} /></span>
+        <i className="shine" />
+      </button>
 
       <button className="card demo-card" onClick={() => nav.switchMode('demo')}>
         <span className="dc-ico"><Icon name="rocket" size={24} /></span>

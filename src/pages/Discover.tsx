@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { UpgradeCard } from './Plans';
 import { AssetIcon, Button, Chips, Empty, PageHeader, SectionHead, Segmented, Delta, Confetti, Field, useCountUp, Stat } from '../ui/kit';
 import { Icon, type IconName } from '../lib/icons';
 import { useWidth } from '../ui/charts';
@@ -117,6 +118,7 @@ export function Learn() {
           );
         })}
       </div>
+      <UpgradeCard plan="pro" icon="book" title="Unlock the full library" text="More lessons, quizzes and strategy guides." />
     </div>
   );
 }
@@ -307,6 +309,7 @@ export function AlertsPage() {
       <PageHeader title="Price alerts" sub={`${active.length} active`} right={<button className="circle-btn y" onClick={() => nav.sheet('alert', {})} aria-label="New alert"><Icon name="plus" size={20} sw={2.6} /></button>} />
       {!s.alerts.length && <Empty icon="bell" title="No alerts yet" text="Get a notification the moment a market crosses your price." action="Create alert" onAction={() => nav.sheet('alert', {})} />}
       {active.length > 0 && <><h3 className="group-title">Active</h3><div className="list card-list">{active.map(row)}</div></>}
+      <UpgradeCard plan="plus" icon="bolt" title="Automatic signal alerts" text="Get notified when a high-strength setup appears." />
       {fired.length > 0 && <><h3 className="group-title">Triggered</h3><div className="list card-list">{fired.map(row)}</div><Button kind="ghost" size="sm" onClick={() => settings.set(x => ({ alerts: x.alerts.filter(a => !a.firedAt) }))}>Clear triggered</Button></>}
     </div>
   );

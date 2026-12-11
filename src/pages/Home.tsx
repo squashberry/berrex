@@ -57,6 +57,13 @@ function PromoCarousel() {
   const { d, acct } = useAccount();
   return (
     <div className="promo-scroll">
+      <button className="promo yellow" onClick={() => nav.push('plans')}>
+        <span className="promo-badge"><Icon name="trophy" size={12} sw={2.6} /> PRO</span>
+        <b>Go Pro. No ads, more signals</b>
+        <small>See plans and pricing</small>
+        <span className="promo-go"><Icon name="chevR" size={18} sw={2.8} /></span>
+        <i className="shine" />
+      </button>
       <button className="promo ink" onClick={() => nav.push('analyse')}>
         <span className="promo-badge"><Icon name="sparkle" size={12} sw={2.6} /> NEW · AI</span>
         <b>AI Analyse any market</b>

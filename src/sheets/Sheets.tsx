@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { cancelSubscription } from '../engine/plans';
 import { AssetIcon, Button, Confetti, Delta, Empty, Field, Segmented, Stepper, Toggle, LivePrice } from '../ui/kit';
 import { Icon, type IconName } from '../lib/icons';
 import { Avatar } from '../ui/shared';
@@ -284,6 +285,7 @@ export function ConfirmDialog({ params, close }: P) {
       case 'resetDemo': resetDemo(); toast.push({ title: 'Demo account reset', body: 'Back to $10,000', tone: 'ok', icon: 'refresh' }); break;
       case 'closeAll': { const pnl = closeAll(); toast.push({ title: 'All positions closed', body: `${pnl >= 0 ? '+' : '-'}${usd(Math.abs(pnl))}`, tone: pnl >= 0 ? 'ok' : 'bad', icon: 'check' }); break; }
       case 'cancelPending': cancelPending(params.arg); toast.push({ title: 'Order cancelled', tone: 'info', icon: 'x' }); break;
+      case 'cancelPlan': void cancelSubscription().then(r => { if (r.ok) { settings.set({ sub: undefined }); toast.push({ title: 'Plan cancelled', tone: 'info', icon: 'check' }); } else toast.push({ title: 'Could not cancel', body: r.error, tone: 'bad', icon: 'info' }); }); break;
       case 'erase':
         try { Object.keys(localStorage).filter(k => k.startsWith('berrex2:')).forEach(k => localStorage.removeItem(k)); } catch { /* ignore */ }
         window.location.reload(); return;
