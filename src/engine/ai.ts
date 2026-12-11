@@ -50,6 +50,21 @@ function biasFromScore(score: number): Bias {
   return score > 0.15 ? 'bullish' : score < -0.15 ? 'bearish' : 'neutral';
 }
 
+/**
+ * DAILY LIMIT SEAM. UI only: BerreX does not count analyses itself.
+ * Return `blocked: true` when the user has used up today's analyses and the
+ * "daily limit" popup shows. `resetAt` is a ms timestamp (default: next local
+ * midnight). You can also reject requestAnalysis() with
+ * `Object.assign(new Error('limit'), { code: 'daily_limit', info })` and the
+ * page shows the same popup. Build with VITE_AI_LIMIT_PREVIEW=1 to see it now.
+ */
+export type DailyLimit = { blocked: boolean; used: number; limit: number; resetAt: number };
+export function nextLocalMidnight() { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); }
+export function checkDailyLimit(): DailyLimit {
+  const preview = (import.meta.env as unknown as Record<string, string | undefined>).VITE_AI_LIMIT_PREVIEW === '1';
+  return { blocked: preview, used: 3, limit: 3, resetAt: nextLocalMidnight() };
+}
+
 export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisResult> {
   if (req.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   const quote = market.get().quotes[req.sym];

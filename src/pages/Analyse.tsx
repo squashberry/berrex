@@ -4,7 +4,7 @@ import { AssetIcon, Button, Chips, Delta, Empty, LivePrice, PageHeader, SectionH
 import { Icon } from '../lib/icons';
 import { INSTRUMENTS, BY_SYM } from '../engine/instruments';
 import { fmtPrice, useMarket } from '../engine/market';
-import { AI_TFS, aiState, buildRequest, cachedAnalysis, rememberAnalysis, requestAnalysis, useAiState, type AiTF, type AnalysisResult } from '../engine/ai';
+import { AI_TFS, aiState, buildRequest, checkDailyLimit, nextLocalMidnight, type DailyLimit, cachedAnalysis, rememberAnalysis, requestAnalysis, useAiState, type AiTF, type AnalysisResult } from '../engine/ai';
 import { nav, useNav } from '../store/nav';
 import { SheetHead } from '../sheets/Sheets';
 import { toast } from '../store/toast';
@@ -71,6 +71,8 @@ export function Analyse({ params }: { params: { sym?: string } }) {
   }, [phase]);
 
   const run = async () => {
+    const lim = checkDailyLimit();
+    if (lim.blocked) { nav.sheet('ailimit', lim); return; }
     ctl.current?.abort(); const c = new AbortController(); ctl.current = c;
     setPhase('running');
     try {
@@ -79,6 +81,7 @@ export function Analyse({ params }: { params: { sym?: string } }) {
       rememberAnalysis(r); setRes(r); setPhase('done');
     } catch (e: any) {
       if (e?.name === 'AbortError') return;
+      if (e?.code === 'daily_limit') { setPhase(res ? 'done' : 'idle'); nav.sheet('ailimit', e.info ?? checkDailyLimit()); return; }
       const message = e instanceof Error ? e.message : 'Try again in a moment.';
       setErrorMessage(message);
       setPhase('error'); toast.push({ title: 'Analysis failed', body: message, tone: 'bad', icon: 'info' });
@@ -300,6 +303,47 @@ export function AiInfoSheet({ close }: { params: any; close: () => void }) {
         <p>Results are an aid for learning and planning. They can be wrong, and nothing here is investment advice.</p>
       </div>
       <Button full onClick={close}>Got it</Button>
+    </div>
+  );
+}
+
+/* ───────── Daily limit popup ───────── */
+function useCountdown(to: number) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const i = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(i); }, []);
+  const left = Math.max(0, to - now);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return { h: p(Math.floor(left / 3600000)), m: p(Math.floor(left / 60000) % 60), s: p(Math.floor(left / 1000) % 60), over: left <= 0 };
+}
+
+export function AiLimitDialog({ params, close }: { params: Partial<DailyLimit>; close: () => void }) {
+  const limit = Math.max(1, params.limit ?? 3);
+  const used = Math.min(limit, params.used ?? limit);
+  const t = useCountdown(params.resetAt ?? nextLocalMidnight());
+  const subscribe = () => { nav.closeAllSheets(); window.setTimeout(() => nav.push('plans', { focus: 'plus' }), 320); };
+  return (
+    <div className="dialog-body center ai-limit">
+      <span className="al-hero" aria-hidden="true">
+        <AiOrb size={104} />
+        <span className="al-lock"><Icon name="lock" size={20} sw={2.6} /></span>
+      </span>
+      <h2>Daily limit reached</h2>
+      <p>You have used all {limit} of today's AI analyses. Subscribe to keep analysing now, or come back tomorrow.</p>
+      <div className="al-meter" role="img" aria-label={`${used} of ${limit} analyses used today`}>
+        {Array.from({ length: limit }, (_, k) => <i key={k} className={k < used ? 'on' : ''} />)}
+        <small>{used} / {limit} used today</small>
+      </div>
+      <div className="al-reset">
+        <small>{t.over ? 'Your analyses have reset' : 'Resets in'}</small>
+        {!t.over && <div className="al-clock"><b>{t.h}</b><i>:</i><b>{t.m}</b><i>:</i><b>{t.s}</b></div>}
+      </div>
+      <div className="al-perks">
+        <span><Icon name="check" size={14} sw={3} /> More analyses every day</span>
+        <span><Icon name="check" size={14} sw={3} /> Deeper analysis</span>
+        <span><Icon name="check" size={14} sw={3} /> Automatic strong-signal alerts</span>
+      </div>
+      <Button full size="lg" icon="star" onClick={subscribe}>Subscribe to Pro</Button>
+      <button className="al-later" onClick={close}>{t.over ? 'Analyse now' : 'Come back tomorrow'}</button>
     </div>
   );
 }

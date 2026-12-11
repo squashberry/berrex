@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { cancelSubscription } from '../engine/plans';
+import { cancelSubscription, currentPlan, PLANS } from '../engine/plans';
 import { AssetIcon, Button, Confetti, Delta, Empty, Field, Segmented, Stepper, Toggle, LivePrice } from '../ui/kit';
 import { Icon, type IconName } from '../lib/icons';
 import { Avatar } from '../ui/shared';
@@ -62,13 +62,50 @@ export function SearchSheet({ close }: P) {
 }
 
 /* ───────── Notifications ───────── */
-const KIND_ICON: Record<string, IconName> = { alert: 'bell', demo: 'rocket', system: 'sparkle', market: 'markets' };
+const KIND_ICON: Record<string, IconName> = { alert: 'bell', demo: 'rocket', system: 'sparkle', market: 'markets', signal: 'bolt' };
+/** Auto signals: Pro Plus gets a notification when a strong setup appears. */
+function AutoSignalCard({ close }: { close: () => void }) {
+  const s = useSettings();
+  const plan = currentPlan();
+  const unlocked = plan === 'plus';
+  const cfg = s.autoSignal ?? { on: false, min: 80 as const };
+  const set = (patch: Partial<typeof cfg>) => settings.set({ autoSignal: { ...cfg, ...patch } });
+  const getPro = () => { close(); window.setTimeout(() => nav.push('plans', { focus: 'plus' }), 320); };
+  const on = unlocked && cfg.on;
+  return (
+    <div className={`auto-signal ${on ? 'on' : ''} ${unlocked ? '' : 'locked'}`}>
+      <div className="as-top">
+        <span className="as-ico"><Icon name="bolt" size={22} sw={2.4} /></span>
+        <span className="as-text">
+          <b>Auto signals <em className="pro-badge"><Icon name="star" size={10} fill="currentColor" />{PLANS.plus.name.toUpperCase()}</em></b>
+          <small>Get notified the moment a high-strength setup appears, even when you are not looking.</small>
+        </span>
+        {unlocked
+          ? <Toggle on={cfg.on} onChange={v => set({ on: v })} label="Auto signals" />
+          : <span className="as-lock" aria-hidden="true"><Icon name="lock" size={16} sw={2.6} /></span>}
+      </div>
+      <div className={`as-body ${unlocked && !cfg.on ? 'off' : ''}`}>
+        <small className="as-label">Notify me at</small>
+        <div className="as-chips" role="group" aria-label="Minimum signal strength">
+          {([70, 80, 90] as const).map(v => (
+            <button key={v} className={cfg.min === v ? 'chip on' : 'chip'} disabled={!unlocked || !cfg.on} onClick={() => set({ min: v })}>{v}%+</button>
+          ))}
+        </div>
+      </div>
+      {unlocked
+        ? <p className="as-note">{cfg.on ? `You will get a notification here for every signal at ${cfg.min}% strength or more.` : 'Switch on to receive strong signals automatically.'}</p>
+        : <button className="as-cta" onClick={getPro}><Icon name="star" size={16} fill="currentColor" /> Get Pro Plus<small>to unlock auto signals</small></button>}
+    </div>
+  );
+}
+
 export function NotificationsSheet({ close }: P) {
   const { notifs } = useSettings();
   useEffect(() => { const t = window.setTimeout(() => settings.set(s => ({ notifs: s.notifs.map(n => ({ ...n, read: true })) })), 1400); return () => window.clearTimeout(t); }, []);
   return (
     <div className="sheet-body full">
       <SheetHead title="Notifications" sub={`${notifs.length} total`} onClose={close} right={notifs.length ? <button className="pill-btn" onClick={() => settings.set({ notifs: [] })}>Clear</button> : undefined} />
+      <AutoSignalCard close={close} />
       {notifs.length ? (
         <div className="list card-list">
           {notifs.map(n => (

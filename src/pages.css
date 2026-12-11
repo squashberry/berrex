@@ -330,3 +330,35 @@
 .plain-input { height: 52px; padding: 0 18px; border: 0; outline: 0; border-radius: 26px; background: var(--card); box-shadow: var(--shadow-sm); font-weight: 600; font-size: 14px; color: var(--ink); width: 100%; } .plain-input:focus { box-shadow: 0 0 0 2.5px var(--y), var(--shadow-sm); }
 .your-plan.pending .yp-ico { background: var(--ysoft); color: #8a6a00; }
 .sheet-body.full > * { flex-shrink: 0; }
+
+/* ───────── Auto signals (notifications) ───────── */
+.pro-badge { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; height: 18px; padding: 0 7px; border-radius: 9px; background: var(--gloss); color: #111; font-style: normal; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; vertical-align: 2px; box-shadow: 0 4px 10px -4px rgba(255, 180, 0, .9); position: relative; overflow: hidden; }
+.pro-badge::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .7) 50%, transparent 65%); transform: translateX(-120%); animation: shine 3.2s ease-in-out infinite; }
+.auto-signal { display: grid; gap: 12px; padding: 16px; margin-bottom: 14px; border-radius: 28px; background: var(--card); box-shadow: var(--shadow); position: relative; overflow: hidden; }
+.auto-signal::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--gloss); }
+.auto-signal.on { box-shadow: 0 0 0 2px var(--y) inset, var(--shadow); }
+.as-top { display: flex; align-items: flex-start; gap: 12px; }
+.as-ico { flex: none; width: 44px; height: 44px; border-radius: 16px; display: grid; place-items: center; background: #111; color: var(--y); }
+.auto-signal.on .as-ico { background: var(--gloss); color: #111; animation: markFloat 3s ease-in-out infinite; }
+.as-text { flex: 1; min-width: 0; display: grid; gap: 4px; } .as-text b { font-size: 15.5px; letter-spacing: -.01em; } .as-text small { font-size: 12.5px; line-height: 1.45; color: var(--muted); font-weight: 500; }
+.as-lock { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); color: var(--muted); }
+.as-body { display: grid; gap: 8px; transition: opacity .3s; } .as-body.off, .auto-signal.locked .as-body { opacity: .45; }
+.as-label { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.as-chips { display: flex; gap: 8px; flex-wrap: wrap; } .as-chips .chip:disabled { cursor: default; }
+.as-note { font-size: 12.5px; line-height: 1.5; color: var(--muted); font-weight: 600; }
+.as-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; width: 100%; min-height: 50px; padding: 8px 16px; border-radius: 26px; background: var(--gloss); color: #111; font-size: 15px; font-weight: 800; box-shadow: 0 14px 22px -12px rgba(255, 180, 0, .95), 0 1px 0 rgba(255, 255, 255, .7) inset; transition: transform .2s var(--ease); } .as-cta:active { transform: scale(.97); }
+.as-cta small { font-size: 12px; font-weight: 700; opacity: .7; }
+.notif-ico.signal { background: var(--up); color: #fff; }
+
+/* ───────── AI daily limit popup ───────── */
+.ai-limit { gap: 10px; }
+.al-hero { position: relative; display: grid; place-items: center; margin-bottom: 2px; filter: grayscale(.35) saturate(.8); }
+.al-hero .ai-orb i { animation-play-state: paused; }
+.al-lock { position: absolute; right: -4px; bottom: 2px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #111; color: var(--y); box-shadow: 0 0 0 4px var(--card), 0 10px 18px -8px rgba(0, 0, 0, .6); animation: alShake 3.6s ease-in-out infinite; }
+@keyframes alShake { 0%, 86%, 100% { transform: rotate(0); } 90% { transform: rotate(-14deg); } 94% { transform: rotate(12deg); } 97% { transform: rotate(-6deg); } }
+.al-meter { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; } .al-meter i { width: 38px; height: 10px; border-radius: 5px; background: var(--bg); } .al-meter i.on { background: var(--gloss); box-shadow: 0 4px 8px -4px rgba(255, 180, 0, .9); } .al-meter small { flex-basis: 100%; font-size: 12px; font-weight: 800; color: var(--muted); }
+.al-reset { display: grid; gap: 6px; justify-items: center; padding: 12px 16px; width: 100%; border-radius: 22px; background: var(--bg); } .al-reset small { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.al-clock { display: flex; align-items: center; gap: 6px; } .al-clock b { min-width: 46px; padding: 8px 0; border-radius: 14px; background: #111; color: var(--y); font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; } .al-clock i { font-style: normal; font-weight: 800; color: var(--muted); }
+.al-perks { display: grid; gap: 6px; justify-items: start; width: 100%; padding: 2px 6px; } .al-perks span { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; } .al-perks svg { flex: none; padding: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--ysoft); color: #7a5c00; box-sizing: border-box; }
+.al-later { height: 40px; padding: 0 18px; border-radius: 20px; color: var(--muted); font-size: 14px; font-weight: 800; } .al-later:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) { .al-lock, .auto-signal.on .as-ico, .pro-badge::after { animation: none; } }

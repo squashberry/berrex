@@ -9,7 +9,7 @@ import { TradePlan } from './pages/TradePlan';
 import { News, Calendar, Learn, Lesson, ToolsHub, RiskCalc, Heatmap, AlertsPage, Compare } from './pages/Discover';
 import { Plans, SubscribeSheet, CurrencySheet } from './pages/Plans';
 import { ChartPage, IndicatorsSheet, ChartSettingsSheet } from './pages/ChartPage';
-import { Analyse, AnalysePicker, AiInfoSheet } from './pages/Analyse';
+import { Analyse, AnalysePicker, AiInfoSheet, AiLimitDialog } from './pages/Analyse';
 import { DemoHome, DemoMarkets, DemoPositions, DemoHistory, DemoAsset, Achievements } from './pages/Demo';
 import { SearchSheet, NotificationsSheet, AlertSheet, ConverterSheet, HoldingSheet, EditProfileSheet, NewsSheet, ReviewSheet, SuccessDialog, TipDialog, ConfirmDialog, ThemeSheet, RiskNoticeSheet, SortSheet, AvatarSheet } from './sheets/Sheets';
 import { DPicker, DOrder, DManage, DTopUp, DLeverage, DTrade, DBadge, DAccount } from './sheets/DemoSheets';
@@ -33,6 +33,7 @@ export const SHEETS: Record<string, { C: SheetC; kind?: 'sheet' | 'dialog' | 'fu
   news: { C: NewsSheet, kind: 'full' },
   review: { C: ReviewSheet },
   success: { C: SuccessDialog, kind: 'dialog' },
+  ailimit: { C: AiLimitDialog as any, kind: 'dialog' },
   tip: { C: TipDialog, kind: 'dialog' },
   confirm: { C: ConfirmDialog, kind: 'dialog' },
   theme: { C: ThemeSheet },

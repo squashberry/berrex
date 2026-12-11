@@ -6,7 +6,7 @@ import { uid } from '../lib/fmt';
 import { toast } from './toast';
 
 export type Alert = { id: string; sym: string; cond: 'above' | 'below'; price: number; created: number; firedAt?: number; note?: string };
-export type Notif = { id: string; title: string; body: string; ts: number; read: boolean; kind: 'alert' | 'demo' | 'system' | 'market' };
+export type Notif = { id: string; title: string; body: string; ts: number; read: boolean; kind: 'alert' | 'demo' | 'system' | 'market' | 'signal' };
 export type Holding = { id: string; sym: string; qty: number; avg: number; created: number };
 export type Plan = { id: string; sym: string; side: 'buy' | 'sell'; type: 'market' | 'limit' | 'stop'; size: number; price: number; sl?: number; tp?: number; created: number; note?: string };
 export type Profile = { name: string; email: string; avatar: number; joined: number };
@@ -27,6 +27,8 @@ export type Settings = {
   lessons: string[];
   brokerUrl: string;
   lastTip: number;
+  /** Pro Plus: automatic notifications for high-strength signals. `min` is the lowest strength (%) to notify. */
+  autoSignal?: { on: boolean; min: 70 | 80 | 90 };
   installationId?: string;
   pending?: { plan: 'pro' | 'plus'; period: 'monthly' | 'yearly'; at: number; method: 'crypto' };
   sub?: { plan: 'free' | 'pro' | 'plus'; period: 'monthly' | 'yearly'; since: number; expiresAt?: number; source?: 'giftcard' };
@@ -50,6 +52,7 @@ export const settings = createStore<Settings>('settings', {
   lessons: [],
   brokerUrl: 'https://www.exness.com/',
   lastTip: 0,
+  autoSignal: { on: false, min: 80 },
 });
 export const useSettings = () => settings.use();
 
