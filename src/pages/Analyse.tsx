@@ -147,7 +147,7 @@ export function Analyse({ params }: { params: { sym?: string } }) {
             <button className="act alt" onClick={run}><Icon name="refresh" size={19} sw={2.4} /><span>Re-analyse</span></button>
           </>
         ) : (
-          <button className="act ai" style={{ gridColumn: '1 / -1' }} onClick={run} disabled={phase === 'running'}>
+          <button className="act ai" style={{ gridColumn: '1 / -1' }} onClick={run}>
             <Icon name={phase === 'done' ? 'refresh' : 'sparkle'} size={20} sw={2.4} /><span>{expired ? 'Signal expired · Re-analyse' : label}</span>
           </button>
         )}
