@@ -1,5 +1,12 @@
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const ALLOWED_ORIGIN = "https://squashberry.github.io";
+const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://berrex.pages.dev"]);
+const QUOTA_ENDPOINT = "https://thcxylgigshrcqthsdat.supabase.co/functions/v1/g4g-berrex-giftcard";
+const QUOTA_PUBLISHABLE_KEY = "sb_publishable_fVYwlr6P-VpN2lUXoXj60A_pKLfFJLX";
+
+function isAllowedOrigin(origin) {
+  return ALLOWED_ORIGINS.has(origin) || origin.startsWith("http://localhost:");
+}
 
 const TRADE_SCHEMA = {
   type: "object",
@@ -21,7 +28,7 @@ const TRADE_SCHEMA = {
 };
 
 function cors(origin) {
-  const allowed = origin === ALLOWED_ORIGIN || origin.startsWith("http://localhost:");
+  const allowed = isAllowedOrigin(origin);
   return {
     "Access-Control-Allow-Origin": allowed ? origin : ALLOWED_ORIGIN,
     "Access-Control-Allow-Methods": "POST,OPTIONS,GET",
@@ -35,6 +42,19 @@ function json(data, status = 200, origin = "") {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", ...cors(origin) }
   });
+}
+
+async function reserveDailyAnalysis(installationId) {
+  const response = await fetch(QUOTA_ENDPOINT, {
+    method: "POST",
+    headers: { "apikey": QUOTA_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "reserve-analysis", installationId })
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data || !data.ok || !data.quota) {
+    throw new Error(data?.message || data?.error || "Daily AI quota service is unavailable.");
+  }
+  return data.quota;
 }
 
 function parseJson(text) {
@@ -68,7 +88,7 @@ export default {
     if (request.method !== "POST" || url.pathname !== "/ai") {
       return json({ error: "Not found" }, 404, origin);
     }
-    if (origin && origin !== ALLOWED_ORIGIN && !origin.startsWith("http://localhost:")) {
+    if (origin && !isAllowedOrigin(origin)) {
       return json({ error: "Origin not allowed" }, 403, origin);
     }
 
@@ -77,6 +97,25 @@ export default {
     catch { return json({ error: "Invalid JSON body" }, 400, origin); }
 
     const task = input.task === "trade-analysis" ? "trade-analysis" : "pair-insight";
+    let quota = null;
+    if (task === "trade-analysis") {
+      const installationId = String(input.installationId || "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installationId)) {
+        return json({ error: "INSTALLATION_REQUIRED", message: "Refresh BerreX and try the analysis again." }, 400, origin);
+      }
+      try {
+        quota = await reserveDailyAnalysis(installationId);
+      } catch (error) {
+        return json({ error: "QUOTA_CHECK_FAILED", message: "We could not verify your daily AI limit. Please try again." }, 503, origin);
+      }
+      if (!quota.allowed) {
+        return json({
+          error: "DAILY_LIMIT_REACHED",
+          message: "You have used all " + quota.limit + " AI analyses for today. Your limit resets at midnight UTC.",
+          quota
+        }, 429, origin);
+      }
+    }
     const symbol = String(input.symbol || "").slice(0, 20);
     const price = Number(input.price);
     if (!symbol || !Number.isFinite(price) || price <= 0) {
@@ -186,7 +225,8 @@ export default {
             timeframe: String(trade.timeframe || timeframe).slice(0, 24),
             reasons
           },
-          commentary
+          commentary,
+          quota
         }, 200, origin);
       } catch (error) {
         return json({

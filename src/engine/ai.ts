@@ -2,6 +2,7 @@ import { BY_SYM } from './instruments';
 import { getCandles, loadCandles, market, useMarket, type TF } from './market';
 import { analyse } from './ta';
 import { createStore } from '../store/create';
+import { getInstallationId } from './plans';
 
 const AI_ENDPOINT = 'https://berrex-ai.squashberrypay.workers.dev/ai';
 
@@ -65,6 +66,7 @@ export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisRes
     signal: req.signal,
     body: JSON.stringify({
       task: 'trade-analysis',
+      installationId: getInstallationId(),
       symbol: req.sym,
       timeframe: req.tf,
       price: quote.price,
@@ -79,7 +81,7 @@ export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisRes
   let body: any;
   try { body = await response.json(); }
   catch { throw new Error('Cloudflare AI returned an unreadable response.'); }
-  if (!response.ok) throw new Error(body?.error || body?.detail || `Cloudflare AI returned HTTP ${response.status}`);
+  if (!response.ok) throw new Error(body?.message || body?.error || body?.detail || `Cloudflare AI returned HTTP ${response.status}`);
 
   const trade = body?.trade;
   if (!trade || !['BUY', 'SELL'].includes(String(trade.side).toUpperCase()) ||

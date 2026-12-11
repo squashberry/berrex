@@ -9,6 +9,7 @@ import { nav, useNav } from '../store/nav';
 import { SheetHead } from '../sheets/Sheets';
 import { toast } from '../store/toast';
 import { ago } from '../lib/fmt';
+import { DAILY_AI_LIMITS, usePlan } from '../engine/plans';
 
 const STEPS = ['Reading price action', 'Scanning indicators', 'Mapping support & resistance', 'Weighing scenarios', 'Writing the brief'];
 
@@ -45,11 +46,14 @@ const mmss = (ms: number) => { const t = Math.max(0, Math.ceil(ms / 1000)); retu
 
 export function Analyse({ params }: { params: { sym?: string } }) {
   const st = useAiState();
+  const plan = usePlan();
+  const dailyLimit = DAILY_AI_LIMITS[plan];
   const { quotes } = useMarket();
   const { mode } = useNav();
   const [phase, setPhase] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
   const [step, setStep] = useState(0);
   const [res, setRes] = useState<AnalysisResult | null>(null);
+  const [errorMessage, setErrorMessage] = useState('Something went wrong while analysing. Try again.');
   const ctl = useRef<AbortController | null>(null);
   const now = useNow();
 
@@ -75,7 +79,9 @@ export function Analyse({ params }: { params: { sym?: string } }) {
       rememberAnalysis(r); setRes(r); setPhase('done');
     } catch (e: any) {
       if (e?.name === 'AbortError') return;
-      setPhase('error'); toast.push({ title: 'Analysis failed', body: 'Try again in a moment.', tone: 'bad', icon: 'info' });
+      const message = e instanceof Error ? e.message : 'Try again in a moment.';
+      setErrorMessage(message);
+      setPhase('error'); toast.push({ title: 'Analysis failed', body: message, tone: 'bad', icon: 'info' });
     }
   };
   const cancel = () => { ctl.current?.abort(); setPhase(res ? 'done' : 'idle'); };
@@ -96,7 +102,7 @@ export function Analyse({ params }: { params: { sym?: string } }) {
 
   return (
     <div className="page-scroll with-bar ai-page">
-      <PageHeader title="AI Analyse" sub="Tap a market, get a call" right={<button className="circle-btn" onClick={() => nav.sheet('aiinfo')} aria-label="About AI Analyse"><Icon name="info" size={19} /></button>} />
+      <PageHeader title="AI Analyse" sub={`${dailyLimit} analyses per day · resets at midnight UTC`} right={<button className="circle-btn" onClick={() => nav.sheet('aiinfo')} aria-label="About AI Analyse"><Icon name="info" size={19} /></button>} />
 
       <button className="ai-pair card" onClick={() => nav.sheet('apicker')} disabled={phase === 'running'}>
         <AssetIcon sym={st.sym} size={46} />
@@ -127,7 +133,7 @@ export function Analyse({ params }: { params: { sym?: string } }) {
         </section>
       )}
 
-      {phase === 'error' && <Empty icon="info" title="Couldn't finish" text="Something went wrong while analysing. Try again." />}
+      {phase === 'error' && <Empty icon="info" title="Couldn't finish" text={errorMessage} />}
       {live && <Result r={res!} now={now} expired={expired} onRerun={run} />}
 
       <p className="fine">AI output can be wrong. Educational only, not investment advice.</p>

@@ -41,7 +41,6 @@ export function News() {
           </button>
         ))}
       </div>
-      <p className="fine">Headlines are written automatically from simulated prices and are not real news.</p>
     </div>
   );
 }

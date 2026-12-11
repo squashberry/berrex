@@ -11,6 +11,7 @@ import type { IconName } from '../lib/icons';
    ───────────────────────────────────────────────────────────── */
 
 export type PlanId = 'free' | 'pro' | 'plus';
+export const DAILY_AI_LIMITS: Record<PlanId, number> = { free: 5, pro: 20, plus: 50 };
 export type Period = 'monthly' | 'yearly';
 export type Benefit = { icon: IconName; title: string; text: string };
 export type PlanDef = {
@@ -50,6 +51,7 @@ export const COMPARE: CompareRow[] = [
   { label: 'Live markets and charts', free: true, pro: true, plus: true },
   { label: 'Demo Arena', free: true, pro: true, plus: true },
   { label: 'AI Analyse', free: 'Standard', pro: 'Standard', plus: 'Deeper' },
+  { label: 'AI analyses per day', free: '5', pro: '20', plus: '50' },
   { label: 'Ads', free: 'Shown', pro: 'None', plus: 'None' },
   { label: 'Price alerts', free: 'Limited', pro: 'Unlimited', plus: 'Unlimited' },
   { label: 'Learning library', free: 'Basics', pro: 'Full', plus: 'Full + paths' },
@@ -150,7 +152,7 @@ const G4G_SUPABASE_URL = 'https://thcxylgigshrcqthsdat.supabase.co';
 const G4G_PUBLISHABLE_KEY = 'sb_publishable_fVYwlr6P-VpN2lUXoXj60A_pKLfFJLX';
 const G4G_GIFTCARD_ENDPOINT = G4G_SUPABASE_URL + '/functions/v1/g4g-berrex-giftcard';
 
-function getInstallationId(): string {
+export function getInstallationId(): string {
   const saved = settings.get().installationId;
   if (saved && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(saved)) return saved;
   const id = typeof crypto.randomUUID === 'function'
