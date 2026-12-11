@@ -34,9 +34,10 @@ const SHARED_SNAPSHOT_REFRESH_MS = 60 * 1000;
 const BIQUOTE_API = 'https://biquote.io/api';
 const BIQUOTE_HUB = 'https://biquote.io/hubs/tick';
 
-// Stream only the most-followed markets. All other instruments keep using
-// the shared Yahoo snapshot, so the browser opens just one upstream socket.
-const BIQUOTE_TO_APP: Record<string, string> = {
+// Keep a small known-good seed list, then expand it dynamically from
+// Biquote's quotedWithinDays=7 symbol catalogue. Only instruments present in
+// BerreX are subscribed; everything else continues using Yahoo snapshots.
+const BIQUOTE_DEFAULT_TO_APP: Record<string, string> = {
   EURUSD: 'EUR/USD',
   GBPUSD: 'GBP/USD',
   USDJPY: 'USD/JPY',
@@ -53,7 +54,29 @@ const BIQUOTE_TO_APP: Record<string, string> = {
   ETHUSD: 'ETH/USD',
   SOLUSD: 'SOL/USD',
 };
-const BIQUOTE_SYMBOLS = Object.keys(BIQUOTE_TO_APP);
+let BIQUOTE_TO_APP: Record<string, string> = { ...BIQUOTE_DEFAULT_TO_APP };
+let BIQUOTE_SYMBOLS = Object.keys(BIQUOTE_TO_APP);
+const BIQUOTE_CATALOG_REFRESH_MS = 12 * 60 * 60 * 1000;
+
+// Explicit ticker translations for instruments whose exchange symbols differ
+// from the names commonly used by MT5 CFD feeds. Each alias is accepted only
+// when the exact provider symbol exists in Biquote's own catalogue.
+const BIQUOTE_SYMBOL_ALIASES: Record<string, string[]> = {
+  '^GSPC': ['US500', 'SPX500', 'SP500'],
+  '^DJI': ['US30', 'DJI30', 'WS30'],
+  '^NDX': ['NAS100', 'US100', 'USTEC'],
+  '^FTSE': ['UK100', 'FTSE100'],
+  '^GDAXI': ['GER40', 'DE40', 'DAX40'],
+  '^FCHI': ['FRA40', 'FR40', 'CAC40'],
+  '^N225': ['JPN225', 'JP225', 'NIKKEI225'],
+  '^HSI': ['HK50', 'HSI50'],
+  '^STOXX50E': ['EU50', 'EUSTX50'],
+  '^AXJO': ['AUS200', 'AU200'],
+  'CL=F': ['USOIL', 'WTIUSD', 'XTIUSD'],
+  'BZ=F': ['UKOIL', 'BRENTUSD', 'XBRUSD'],
+  'NG=F': ['NATGAS', 'NGAS', 'XNGUSD'],
+  'HG=F': ['COPPER', 'XCUUSD'],
+};
 
 type SignalRConnection = {
   on(eventName: string, callback: (payload: any) => void): void;
@@ -84,6 +107,8 @@ let biquoteConnection: SignalRConnection | null = null;
 let biquoteConnecting: Promise<void> | null = null;
 let biquoteRetryTimer = 0;
 let biquoteConnected = false;
+let biquoteCatalogLoadedAt = 0;
+let biquoteCatalogLoading: Promise<void> | null = null;
 
 function initialQuote(i: (typeof INSTRUMENTS)[number]): Quote {
   return {
@@ -240,7 +265,7 @@ function applyBiquoteTick(row: any): boolean {
     tick: snapshot.tick + 1,
     ts: Math.max(snapshot.ts || 0, quote.ts),
     status: 'live',
-    provider: 'Biquote live + Yahoo Finance fallback',
+    provider: `Biquote live (${BIQUOTE_SYMBOLS.length} matched) + Yahoo Finance fallback`,
     error: undefined,
   };
   updateCachedCandles(sym, quote);
@@ -262,6 +287,86 @@ function extractBiquoteRows(body: any): any[] {
   }
   if (body && typeof body === 'object' && body.symbol) return [body];
   return [];
+}
+
+function normalizeBiquoteSymbol(value: unknown): string {
+  return String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function symbolCatalogueRows(body: any): any[] {
+  if (Array.isArray(body)) return body;
+  for (const key of ['symbols', 'items', 'data', 'results']) {
+    if (Array.isArray(body?.[key])) return body[key];
+  }
+  return [];
+}
+
+async function discoverBiquoteSymbols(force = false): Promise<void> {
+  if (!force && Date.now() - biquoteCatalogLoadedAt < BIQUOTE_CATALOG_REFRESH_MS) return;
+  if (biquoteCatalogLoading) return biquoteCatalogLoading;
+
+  const task = (async () => {
+    try {
+      const url = new URL(BIQUOTE_API + '/symbols');
+      // This remains populated through weekends and ordinary market closures.
+      url.searchParams.set('quotedWithinDays', '7');
+      const response = await fetch(url.toString(), {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+        credentials: 'omit',
+      });
+      if (!response.ok) throw new Error(`Biquote symbol catalogue returned HTTP ${response.status}`);
+
+      const rows = symbolCatalogueRows(await response.json());
+      if (!rows.length) throw new Error('Biquote returned an empty symbol catalogue.');
+
+      const providerNames = new Map<string, string>();
+      for (const row of rows) {
+        const name = String(row?.name ?? row?.symbol ?? '').trim();
+        const normalized = normalizeBiquoteSymbol(name);
+        if (name && normalized && !providerNames.has(normalized)) providerNames.set(normalized, name);
+      }
+
+      const nextMap: Record<string, string> = { ...BIQUOTE_DEFAULT_TO_APP };
+      const claimedAppSymbols = new Set(Object.values(nextMap));
+
+      for (const instrument of INSTRUMENTS) {
+        const candidates = [
+          instrument.sym,
+          ...(BIQUOTE_SYMBOL_ALIASES[instrument.sym] ?? []),
+        ];
+        // Some stock CFD catalogues append the listing venue to a familiar ticker.
+        if (instrument.cat === 'stocks') {
+          candidates.push(`${instrument.sym}.US`, `${instrument.sym}.NASDAQ`, `${instrument.sym}.NYSE`);
+        }
+
+        let providerName = '';
+        for (const candidate of candidates) {
+          providerName = providerNames.get(normalizeBiquoteSymbol(candidate)) ?? '';
+          if (providerName) break;
+        }
+        if (!providerName || claimedAppSymbols.has(instrument.sym)) continue;
+        if (Object.prototype.hasOwnProperty.call(nextMap, providerName)) continue;
+
+        nextMap[providerName] = instrument.sym;
+        claimedAppSymbols.add(instrument.sym);
+      }
+
+      // Never replace a working seed map with an empty or implausibly small result.
+      if (Object.keys(nextMap).length >= Object.keys(BIQUOTE_DEFAULT_TO_APP).length) {
+        BIQUOTE_TO_APP = nextMap;
+        BIQUOTE_SYMBOLS = Object.keys(nextMap);
+      }
+      biquoteCatalogLoadedAt = Date.now();
+    } catch {
+      // Keep the known-good seed symbols; Yahoo remains the fallback for all others.
+      biquoteCatalogLoadedAt = Date.now();
+    }
+  })();
+
+  biquoteCatalogLoading = task;
+  try { await task; }
+  finally { if (biquoteCatalogLoading === task) biquoteCatalogLoading = null; }
 }
 
 async function seedBiquotePrices() {
@@ -296,6 +401,10 @@ async function startBiquoteStream(): Promise<void> {
     return;
   }
 
+  // Discover the full set of BerreX instruments that Biquote actually carries.
+  await discoverBiquoteSymbols();
+  if (!BIQUOTE_SYMBOLS.length) return;
+
   const connection = new signalR.HubConnectionBuilder()
     // Biquote's public hub does not use cookies; avoid SignalR's default
     // credentialed CORS negotiation request.
@@ -313,6 +422,9 @@ async function startBiquoteStream(): Promise<void> {
   });
   connection.onreconnected(async () => {
     try {
+      // SignalR drops subscriptions on reconnect, so refresh the catalogue and
+      // subscribe again to the current complete matched set.
+      await discoverBiquoteSymbols(true);
       await connection.invoke('Subscribe', BIQUOTE_SYMBOLS);
       biquoteConnected = true;
       await seedBiquotePrices();
