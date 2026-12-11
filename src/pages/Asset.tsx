@@ -97,7 +97,7 @@ export function Asset({ params }: { params: { sym: string } }) {
 
       <PriceChart sym={sym} />
 
-      <SectionHead title="Statistics" sub="Simulated feed" />
+      <SectionHead title="Statistics" sub="Live indicative quotes" />
       <div className="stat-grid">
         <Stat label="Day open" value={fmtPrice(sym, q.open24)} />
         <Stat label="Volume" value={compact(vol)} />
@@ -133,7 +133,7 @@ export function Asset({ params }: { params: { sym: string } }) {
         <Button kind="soft" icon="rocket" full onClick={() => { nav.switchMode('demo'); window.setTimeout(() => nav.push('dasset', { sym }), 1350); }}>Practice in demo</Button>
         <Button kind="soft" icon="swap" full onClick={() => nav.push('compare', { a: sym })}>Compare</Button>
       </div>
-      <p className="fine">Simulated prices for education. Not investment advice.</p>
+      <p className="fine">Indicative live market prices. Demo trades use virtual money. Not investment advice.</p>
 
       <div className="action-bar">
         <button className="act sell" onClick={() => nav.push('trade', { sym, side: 'sell' })}><Icon name="down" size={20} sw={3} /><span>Sell<small>{fmtPrice(sym, q.bid)}</small></span></button>
