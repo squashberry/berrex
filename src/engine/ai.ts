@@ -1,6 +1,6 @@
 import { BY_SYM } from './instruments';
 import { loadCandles, market, useMarket, type TF } from './market';
-import { buildAnalysisEvidence, type AnalysisEvidence, type EngineTF } from './analysis-engine';
+import { buildAnalysisEvidence, validateTradePlan, type AnalysisEvidence, type EngineTF } from './analysis-engine';
 import { createStore } from '../store/create';
 import { getInstallationId } from './plans';
 
@@ -65,6 +65,8 @@ type WorkerTrade = {
   bullScenario: string;
   bearScenario: string;
   risks: string[];
+  planAssessment: 'PASS' | 'REJECT';
+  planIssues: string[];
 };
 
 export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisResult> {
@@ -144,12 +146,57 @@ export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisRes
     throw new Error('Cloudflare AI did not return a valid analysis decision.');
   }
 
-  // Defense in depth: the model may only select a side which the deterministic
-  // engine already approved. A malformed or disallowed trade becomes WAIT.
+  // Defense in depth: the model must approve the exact candidate plan, the
+  // independent client validator must pass, and the latest quote must still be executable.
   const proposed = String(trade.decision).toUpperCase();
-  let action: Action = proposed === 'WAIT' ? 'wait' : proposed === 'BUY' ? 'buy' : 'sell';
-  if (action === 'buy' && !evidence.eligibility.buy.allowed) action = 'wait';
-  if (action === 'sell' && !evidence.eligibility.sell.allowed) action = 'wait';
+  const proposedAction: Action = proposed === 'WAIT' ? 'wait' : proposed === 'BUY' ? 'buy' : 'sell';
+  const proposedPlan = proposedAction === 'buy' ? evidence.eligibility.buy
+    : proposedAction === 'sell' ? evidence.eligibility.sell : null;
+  const planValidation = proposedPlan ? validateTradePlan({
+    side: proposedAction as 'buy' | 'sell',
+    plan: proposedPlan,
+    bid: evidence.quote.bid,
+    ask: evidence.quote.ask,
+    atrValue: evidence.indicators.atr14,
+    digits: evidence.instrument.digits,
+    supports: evidence.structure.support,
+    resistances: evidence.structure.resistance,
+  }) : null;
+  let action: Action = proposedAction;
+  const safetyWaitReasons: string[] = [];
+  if (action === 'buy' && !evidence.eligibility.buy.allowed) {
+    action = 'wait';
+    safetyWaitReasons.push('The BUY plan did not pass the local execution checks.');
+  }
+  if (action === 'sell' && !evidence.eligibility.sell.allowed) {
+    action = 'wait';
+    safetyWaitReasons.push('The SELL plan did not pass the local execution checks.');
+  }
+  if (action !== 'wait' && trade.planAssessment !== 'PASS') {
+    action = 'wait';
+    safetyWaitReasons.push('The AI rejected or could not verify the proposed execution levels.');
+    if (trade.planIssues.length) safetyWaitReasons.push(...trade.planIssues.slice(0, 2));
+  }
+  if (action !== 'wait' && !planValidation?.valid) {
+    action = 'wait';
+    safetyWaitReasons.push(planValidation?.reasons[0] || 'The independent execution-plan validation failed.');
+  }
+
+  if (action !== 'wait') {
+    const latestQuote = market.get().quotes[req.sym];
+    const maxQuoteAge: Record<AiTF, number> = {
+      '15m': 20 * 60_000, '1h': 45 * 60_000, '4h': 2 * 60 * 60_000, '1d': 36 * 60 * 60_000,
+    };
+    const quoteAge = latestQuote ? Date.now() - latestQuote.ts : Infinity;
+    const latestEntry = action === 'buy' ? latestQuote?.ask : latestQuote?.bid;
+    const maxEntryDrift = Math.max(evidence.indicators.atr14 * 0.2, instrument.pip * 2);
+    if (!latestQuote?.live || !Number.isFinite(quoteAge) || quoteAge < -60_000 ||
+        quoteAge > maxQuoteAge[req.tf] || !Number.isFinite(latestEntry) || latestEntry <= 0 ||
+        Math.abs((latestEntry as number) - (proposedPlan?.entry ?? 0)) > maxEntryDrift) {
+      action = 'wait';
+      safetyWaitReasons.push('Price moved or market data changed while analysis was running. Refresh for a new signal.');
+    }
+  }
 
   const plan = action === 'buy' ? evidence.eligibility.buy
     : action === 'sell' ? evidence.eligibility.sell : null;
@@ -174,9 +221,10 @@ export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisRes
     ? trade.reasons.map(x => String(x).slice(0, 220)).filter(Boolean).slice(0, 6) : [];
   if (action === 'wait') {
     const waitReason = evidence.eligibility.buy.allowed || evidence.eligibility.sell.allowed
-      ? 'The AI did not select an eligible setup; no trade is recommended.'
+      ? 'The AI did not approve a trade plan; no trade is recommended.'
       : `No trade passed the risk filters. Buy: ${evidence.eligibility.buy.reason} Sell: ${evidence.eligibility.sell.reason}`;
     if (!reasons.length) reasons.push(waitReason);
+    if (safetyWaitReasons.length) reasons.unshift(...safetyWaitReasons);
   }
   const at = Date.now();
   const validUntil = at + VALID_MIN[req.tf] * 60_000;
