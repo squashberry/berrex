@@ -6,6 +6,12 @@ export type EngineVerdict = 'up' | 'down' | 'flat';
 export type EngineTF = Extract<TF, '15m' | '1h' | '4h' | '1d'>;
 export type EngineFactor = { label: string; detail: string; verdict: EngineVerdict };
 export type SwingLevel = { price: number; touches: number; ageBars: number };
+export type PlanValidation = {
+  valid: boolean;
+  reasons: string[];
+  calculatedRR: number;
+  calculatedRiskAtr: number;
+};
 export type TradePlan = {
   allowed: boolean;
   reason: string;
@@ -15,6 +21,7 @@ export type TradePlan = {
   rr: number;
   riskAtr: number;
   spreadAtr: number | null;
+  validation: PlanValidation;
 };
 export type TimeframeContext = {
   tf: EngineTF;
@@ -32,6 +39,7 @@ export type AnalysisEvidence = {
   version: 2;
   symbol: string;
   timeframe: EngineTF;
+  instrument: { digits: number; pip: number };
   generatedAt: number;
   quote: {
     price: number; bid: number; ask: number; ageMs: number; source: string;
@@ -282,6 +290,99 @@ function summarizeTimeframe(candlesInput: Candle[], tf: EngineTF, relation: 'hig
   };
 }
 
+export function validateTradePlan(args: {
+  side: 'buy' | 'sell';
+  plan: Pick<TradePlan, 'entry' | 'stopLoss' | 'takeProfit' | 'rr' | 'riskAtr' | 'spreadAtr'>;
+  bid: number;
+  ask: number;
+  atrValue: number;
+  digits: number;
+  supports?: SwingLevel[];
+  resistances?: SwingLevel[];
+}): PlanValidation {
+  const { side, plan, bid, ask, atrValue, digits } = args;
+  const reasons: string[] = [];
+  const safeDigits = Math.max(0, Math.min(10, Math.trunc(digits)));
+  const tick = 10 ** -safeDigits;
+  const rounded = (value: number) => roundTo(value, safeDigits);
+  const quoteValid = Number.isFinite(bid) && Number.isFinite(ask) && bid > 0 && ask >= bid;
+  const numbersValid = [plan.entry, plan.stopLoss, plan.takeProfit, plan.rr, plan.riskAtr, atrValue]
+    .every(Number.isFinite) && plan.entry > 0 && plan.stopLoss > 0 && plan.takeProfit > 0 && atrValue > 0;
+
+  if (!quoteValid) reasons.push('The bid/ask quote is invalid.');
+  if (!numbersValid) reasons.push('One or more proposed execution prices or risk values are invalid.');
+
+  if (quoteValid && Number.isFinite(plan.entry)) {
+    const expectedEntry = rounded(side === 'buy' ? ask : bid);
+    if (Math.abs(plan.entry - expectedEntry) > tick * 0.51) {
+      reasons.push('The entry does not match the executable ask/bid for this direction.');
+    }
+  }
+
+  if (numbersValid) {
+    if (side === 'buy') {
+      if (!(plan.stopLoss < plan.entry - tick * 0.5)) reasons.push('A BUY stop-loss must be below its entry.');
+      if (!(plan.takeProfit > plan.entry + tick * 0.5)) reasons.push('A BUY take-profit must be above its entry.');
+    } else {
+      if (!(plan.stopLoss > plan.entry + tick * 0.5)) reasons.push('A SELL stop-loss must be above its entry.');
+      if (!(plan.takeProfit < plan.entry - tick * 0.5)) reasons.push('A SELL take-profit must be below its entry.');
+    }
+  }
+
+  const risk = numbersValid ? Math.abs(plan.entry - plan.stopLoss) : 0;
+  const reward = numbersValid ? Math.abs(plan.takeProfit - plan.entry) : 0;
+  const calculatedRiskAtr = numbersValid && atrValue > 0 ? risk / atrValue : 0;
+  const calculatedRR = risk > 0 ? reward / risk : 0;
+
+  if (numbersValid && (calculatedRiskAtr < 0.8 || calculatedRiskAtr > 2.5)) {
+    reasons.push('The stop distance is outside the allowed 0.8–2.5 ATR band.');
+  }
+  if (numbersValid && (calculatedRR < 1.5 || calculatedRR > 2.1)) {
+    reasons.push('The recalculated reward/risk ratio is outside the allowed 1.5R–2.1R band.');
+  }
+  if (Number.isFinite(plan.rr) && Math.abs(plan.rr - calculatedRR) > 0.08) {
+    reasons.push('The supplied reward/risk value does not match the actual price levels.');
+  }
+  if (Number.isFinite(plan.riskAtr) && Math.abs(plan.riskAtr - calculatedRiskAtr) > 0.08) {
+    reasons.push('The supplied ATR risk value does not match the actual stop distance.');
+  }
+
+  if (quoteValid && Number.isFinite(atrValue) && atrValue > 0) {
+    const actualSpreadAtr = (ask - bid) / atrValue;
+    if (actualSpreadAtr > 0.22) reasons.push('The live spread exceeds 0.22 ATR.');
+    if (plan.spreadAtr !== null && Number.isFinite(plan.spreadAtr) &&
+        Math.abs(plan.spreadAtr - actualSpreadAtr) > 0.02) {
+      reasons.push('The supplied spread/ATR value does not match the live quote.');
+    }
+  }
+
+  const support = args.supports?.[0];
+  const resistance = args.resistances?.[0];
+  if (numbersValid && side === 'buy') {
+    if (support && support.price < plan.entry && !(plan.stopLoss < support.price)) {
+      reasons.push('The BUY stop-loss is not below the nearest support invalidation level.');
+    }
+    if (resistance && resistance.price > plan.entry && !(plan.takeProfit < resistance.price)) {
+      reasons.push('The BUY take-profit crosses the nearest overhead resistance.');
+    }
+  }
+  if (numbersValid && side === 'sell') {
+    if (resistance && resistance.price > plan.entry && !(plan.stopLoss > resistance.price)) {
+      reasons.push('The SELL stop-loss is not above the nearest resistance invalidation level.');
+    }
+    if (support && support.price < plan.entry && !(plan.takeProfit > support.price)) {
+      reasons.push('The SELL take-profit crosses the nearest underlying support.');
+    }
+  }
+
+  return {
+    valid: reasons.length === 0,
+    reasons,
+    calculatedRR: Number(calculatedRR.toFixed(3)),
+    calculatedRiskAtr: Number(calculatedRiskAtr.toFixed(3)),
+  };
+}
+
 function createPlan(args: {
   side: 'buy' | 'sell'; instrument: Instrument; price: number; bid: number; ask: number;
   atrValue: number; supports: SwingLevel[]; resistances: SwingLevel[]; spreadAtr: number | null;
@@ -306,7 +407,9 @@ function createPlan(args: {
   const structureTarget = side === 'buy' && resistance !== undefined
     ? resistance - buffer
     : side === 'sell' && support !== undefined ? support + buffer : null;
-  const takeProfit = structureTarget !== null && (
+  const structureTargetIsOnCorrectSide = structureTarget !== null &&
+    (side === 'buy' ? structureTarget > entry : structureTarget < entry);
+  const takeProfit = structureTargetIsOnCorrectSide && (
     side === 'buy' ? structureTarget < twoRTarget : structureTarget > twoRTarget
   ) ? structureTarget : twoRTarget;
   const reward = Math.abs(takeProfit - entry);
@@ -330,15 +433,24 @@ function createPlan(args: {
   else if (higherConflict) reason = 'A confirmed higher-timeframe trend conflicts with this setup.';
   else if (roundedRiskAtr < 0.8 || roundedRiskAtr > 2.5) reason = 'The structural stop distance is outside the 0.8–2.5 ATR risk band.';
   else if (rr < 1.5) reason = 'The nearest opposing structure leaves less than 1.5R reward.';
-  const allowed = ready && directionScore >= 4 && !opposingDominant && adxValue >= 16 &&
+  const directionallyEligible = ready && directionScore >= 4 && !opposingDominant && adxValue >= 16 &&
     (spreadAtr === null || spreadAtr <= 0.22) && !higherConflict &&
     roundedRiskAtr >= 0.8 && roundedRiskAtr <= 2.5 && rr >= 1.5 &&
     roundedStop > 0 && roundedTarget > 0;
-  return {
-    allowed, reason, entry: roundedEntry, stopLoss: roundedStop, takeProfit: roundedTarget,
-    rr: Number(rr.toFixed(2)), riskAtr: Number(roundedRiskAtr.toFixed(2)),
+  const plan = {
+    entry: roundedEntry,
+    stopLoss: roundedStop,
+    takeProfit: roundedTarget,
+    rr: Number(rr.toFixed(2)),
+    riskAtr: Number(roundedRiskAtr.toFixed(2)),
     spreadAtr: spreadAtr === null ? null : Number(spreadAtr.toFixed(3)),
   };
+  const validation = validateTradePlan({
+    side, plan, bid, ask, atrValue, digits: instrument.digits, supports, resistances,
+  });
+  const allowed = directionallyEligible && validation.valid;
+  if (!validation.valid) reason = `Independent plan validation failed: ${validation.reasons[0]}`;
+  return { ...plan, allowed, reason, validation };
 }
 
 export function buildAnalysisEvidence(args: {
@@ -454,6 +566,7 @@ export function buildAnalysisEvidence(args: {
   const sample = candles.slice(-80).map(c => [c.t, c.o, c.h, c.l, c.c, c.v || 0]);
   return {
     version: 2, symbol, timeframe, generatedAt: now,
+    instrument: { digits: instrument.digits, pip: instrument.pip },
     quote: {
       price: quote.price, bid: quote.bid, ask: quote.ask, ageMs: quoteAge,
       source: quote.provider || 'unknown', spread, spreadAtr,
