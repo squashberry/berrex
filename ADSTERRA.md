@@ -18,11 +18,11 @@ For the production environment of the `berrex` Pages project, set:
 
 Redeploy after changing build-time variables. The current loader adds the script asynchronously, with high fetch priority and `data-cfasync="false"`.
 
-To add a second ad placement, create another **Native Banner** zone in Adsterra and use its distinct script URL and generated container ID for the Markets slot. Do not reuse the home zone's container ID or inject the same snippet twice.
+Markets, the popup and the optional second popup ad use the Home zone by default. Each of those copies runs inside its own iframe, so it is a separate page context with its own request to the network, and the same container id never appears twice in the app page. Home itself loads directly. To give any of them a zone of its own, set that zone's variables (below) and it loads directly like Home.
 
 ## Zones
 
-Each placement is its own Native Banner zone. Create one per row in Adsterra and give each its own script URL and container id. A zone with no variables set renders nothing.
+A zone with its own variables uses its own Native Banner zone. A zone with none reuses the Home zone, in its own iframe. If Home is not configured either, the zone renders nothing.
 
 | Zone | Where it shows | Variables |
 | --- | --- | --- |

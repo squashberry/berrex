@@ -3,7 +3,7 @@ import { nav, useNav } from '../store/nav';
 import { demo } from '../store/demo';
 import { usePlan } from '../engine/plans';
 import { Icon } from '../lib/icons';
-import { AdSlot, zoneEnabled } from './AdSlot';
+import { AdSlot, adFilled, zoneEnabled } from './AdSlot';
 
 /**
  * Random popup ad.
@@ -102,8 +102,7 @@ function PopupCard({ two, onClose }: { two: boolean; onClose: (counted: boolean)
   // No ad filled in: close quietly without using up the cooldown.
   useEffect(() => {
     const t = window.setTimeout(() => {
-      const filled = cardRef.current?.querySelector('.ad-slot-frame iframe, .ad-slot-frame img, .ad-slot-frame ins, .ad-slot-frame a');
-      if (!filled) onClose(false);
+      if (!adFilled(cardRef.current)) onClose(false);
     }, EMPTY_CHECK_MS);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps

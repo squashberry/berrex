@@ -20,13 +20,40 @@ function readZone(key: string) {
   const valid = script.startsWith('https://') || script.startsWith('http://') || script.startsWith('//');
   return { script, id, ok: Boolean(script && id && valid) };
 }
-const ZONES: Record<AdZone, ReturnType<typeof readZone>> = {
-  home: readZone('HOME'),
-  markets: readZone('MARKETS'),
-  popup: readZone('POPUP'),
-  popup2: readZone('POPUP2'),
+const HOME = readZone('HOME');
+/**
+ * A zone with no variables of its own reuses the Home zone's script and
+ * container. Those copies run inside their own iframe, which gives each one a
+ * separate page context, so the same zone code can sit in several places at
+ * once without clashing on the container id, and each placement asks the
+ * network for its own ad. Home itself loads directly, as before.
+ */
+function resolveZone(key: string, own: boolean) {
+  const mine = readZone(key);
+  if (mine.ok || !own) return { ...mine, iframe: false };
+  return { ...HOME, iframe: HOME.ok };
+}
+const ZONES: Record<AdZone, ReturnType<typeof readZone> & { iframe: boolean }> = {
+  home: { ...HOME, iframe: false },
+  markets: resolveZone('MARKETS', true),
+  popup: resolveZone('POPUP', true),
+  popup2: resolveZone('POPUP2', true),
 };
 export const zoneEnabled = (z: AdZone) => ZONES[z].ok;
+
+/** True once an ad has actually rendered in a placement (direct or inside its iframe). */
+export function adFilled(root: ParentNode | null | undefined) {
+  const sel = 'iframe, img, ins, a';
+  const frames = root?.querySelectorAll<HTMLElement>('.ad-slot-frame');
+  if (!frames) return false;
+  for (const f of frames) {
+    const inner = f.querySelector<HTMLIFrameElement>('iframe[data-berrex-zone]');
+    if (inner) {
+      try { if (inner.contentDocument?.body.querySelector(sel)) return true; } catch { /* ignore */ }
+    } else if (f.querySelector(sel)) return true;
+  }
+  return false;
+}
 
 /** Header shared by every ad card: a clear "Sponsored" tag and a way to remove ads. */
 function createHeader() {
@@ -48,7 +75,7 @@ function createHeader() {
 let currentPlan: PlanId = 'free';
 function syncRemoveLinks(plan: PlanId) {
   currentPlan = plan;
-  const roots: (HTMLElement | null)[] = [...placements.values(), shared300Placement];
+  const roots: (HTMLElement | null)[] = [...placements.values(), ...liveIframes, shared300Placement];
   roots.forEach(r => { const b = r?.querySelector<HTMLButtonElement>('.ad-remove'); if (b) b.hidden = plan !== 'free'; });
 }
 
@@ -57,6 +84,7 @@ function syncRemoveLinks(plan: PlanId) {
 // every navigation can leave the network's script state stale and stop the
 // banner from rendering. Off-screen zones are parked, never destroyed.
 const placements = new Map<AdZone, HTMLElement>();
+const liveIframes = new Set<HTMLElement>();
 let parkingNode: HTMLDivElement | null = null;
 
 function getParkingNode() {
@@ -102,6 +130,49 @@ function createPlacement(zone: AdZone) {
   return aside;
 }
 
+const esc = (v: string) => v.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+/** One placement that runs the zone code inside its own iframe document. */
+function createIframePlacement(zone: AdZone) {
+  const cfg = ZONES[zone];
+  const aside = document.createElement('aside');
+  aside.className = 'ad-slot';
+  aside.setAttribute('aria-label', 'Advertisement');
+  aside.dataset.adSlot = zone;
+  aside.dataset.mode = 'iframe';
+
+  const frame = document.createElement('div');
+  frame.className = 'ad-slot-frame';
+  const src = cfg.script.startsWith('//') ? 'https:' + cfg.script : cfg.script;
+  const iframe = document.createElement('iframe');
+  iframe.dataset.berrexZone = zone;
+  iframe.title = 'Advertisement';
+  iframe.loading = 'eager';
+  iframe.scrolling = 'no';
+  iframe.style.cssText = 'width:100%;height:90px;border:0;display:block;background:transparent';
+  iframe.srcdoc =
+    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<base target="_blank"><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style></head><body>' +
+    `<script async data-cfasync="false" src="${esc(src)}"></script><div id="${esc(cfg.id)}"></div></body></html>`;
+  frame.appendChild(iframe);
+  aside.append(createHeader(), frame);
+
+  // Fit the iframe to whatever the network renders, and flag the card once filled.
+  const tick = () => {
+    try {
+      const doc = iframe.contentDocument;
+      if (!doc?.body) return;
+      if (doc.body.querySelector('iframe, img, ins, a')) {
+        aside.dataset.filled = '1';
+        const h = Math.ceil(Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight));
+        if (h > 20 && Math.abs(h - iframe.offsetHeight) > 1) iframe.style.height = Math.min(h, 480) + 'px';
+      }
+    } catch { /* cross-origin content: leave as is */ }
+  };
+  const timer = window.setInterval(tick, 500);
+  return { aside, stop: () => window.clearInterval(timer) };
+}
+
 export function AdSlot({ slot }: { slot: AdZone }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const plan = usePlan();
@@ -110,6 +181,15 @@ export function AdSlot({ slot }: { slot: AdZone }) {
   useEffect(() => {
     const host = hostRef.current;
     if (!ZONES[slot].ok || !host) return;
+
+    if (ZONES[slot].iframe) {
+      // A fresh iframe per mount: moving an iframe in the DOM reloads it anyway,
+      // so each visit or popup asks the network for its own ad.
+      const { aside, stop } = createIframePlacement(slot);
+      liveIframes.add(aside);
+      host.appendChild(aside);
+      return () => { stop(); liveIframes.delete(aside); aside.remove(); };
+    }
 
     let placement = placements.get(slot);
     if (!placement) {

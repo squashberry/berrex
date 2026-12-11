@@ -248,8 +248,8 @@ button.asset-row:active, button.pos-row:active, button.news-row:active, button.e
 .ad-slot-frame { width: 100%; max-width: 728px; min-height: 90px; display: grid; place-items: center; overflow: hidden; border-radius: 18px; background: var(--bg); }
 .ad-slot-frame iframe, .ad-slot-frame img { max-width: 100%; border: 0; }
 /* While an ad loads show a quiet shimmer. If nothing ever renders, the whole card folds away. */
-.ad-slot:not(:has(iframe, img, ins, a)) .ad-slot-frame, .ad-slot:not(:has(iframe, img, ins, a)) .adsterra-300x250-frame { background: linear-gradient(100deg, var(--bg) 30%, color-mix(in srgb, var(--card) 70%, var(--bg)) 50%, var(--bg) 70%); background-size: 200% 100%; animation: adShimmer 1.6s linear infinite; }
-.ad-slot:not(:has(iframe, img, ins, a)) { animation: adFold .4s var(--ease) 8s forwards; }
+.ad-slot:not([data-mode='iframe']):not(:has(iframe, img, ins, a)) .ad-slot-frame, .ad-slot:not([data-mode='iframe']):not(:has(iframe, img, ins, a)) .adsterra-300x250-frame, .ad-slot[data-mode='iframe']:not([data-filled]) .ad-slot-frame { background: linear-gradient(100deg, var(--bg) 30%, color-mix(in srgb, var(--card) 70%, var(--bg)) 50%, var(--bg) 70%); background-size: 200% 100%; animation: adShimmer 1.6s linear infinite; }
+.ad-slot:not([data-mode='iframe']):not(:has(iframe, img, ins, a)), .ad-slot[data-mode='iframe']:not([data-filled]) { animation: adFold .4s var(--ease) 8s forwards; }
 @keyframes adShimmer { to { background-position: -200% 0; } }
 @keyframes adFold { to { max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; opacity: 0; border-width: 0; } }
 
