@@ -408,3 +408,7 @@
     padding-right: 12px;
   }
 }
+
+/* Empty chart state while the first history request is in flight. */
+.chart-empty { display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--muted); font-size: 13px; font-weight: 700; }
+.chart-empty-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--y2); animation: spin .8s linear infinite; }
