@@ -7,6 +7,7 @@ import { LogoMark, Wordmark } from './ui/Logo';
 import { PAGES, SHEETS, TABS } from './registry';
 import { Splash, Welcome, CreateProfile } from './pages/Onboarding';
 import { clock } from './lib/fmt';
+import { syncGiftCardSubscription } from './engine/plans';
 
 function useTheme() {
   const { theme } = useSettings();
@@ -173,6 +174,24 @@ export default function App() {
   const n = useNav();
   const time = useNowClock();
   const [phase, setPhase] = useState<'splash' | 'welcome' | 'profile' | 'app'>('splash');
+
+  useEffect(() => {
+    void syncGiftCardSubscription();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void syncGiftCardSubscription();
+    };
+    const expiryCheck = window.setInterval(() => {
+      const sub = settings.get().sub;
+      if (sub?.source === 'giftcard' && sub.expiresAt && sub.expiresAt <= Date.now()) {
+        settings.set({ sub: undefined });
+      }
+    }, 30000);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(expiryCheck);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.mode = n.mode;
