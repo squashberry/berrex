@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { TopBar } from '../ui/shared';
-import { AdSlot } from '../ui/AdSlot';
+import { AdSlot, Adsterra300x250 } from '../ui/AdSlot';
 import { AssetRow, Button, Delta, RoundAction, SectionHead, Empty, useCountUp, AssetIcon, Stat } from '../ui/kit';
 import { Sparkline, Gauge } from '../ui/charts';
 import { Icon, type IconName } from '../lib/icons';
@@ -165,6 +165,8 @@ export function Home() {
           </button>
         ))}
       </div>
+
+      <Adsterra300x250 />
 
       <section className="card insight-card">
         <span className="insight-ico"><Icon name="sparkle" size={22} /></span>
