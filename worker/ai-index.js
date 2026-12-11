@@ -11,20 +11,14 @@ function isAllowedOrigin(origin) {
 const TRADE_SCHEMA = {
   type: "object",
   properties: {
-    commentary: { type: "string", description: "Write 1-3 complete plain-language sentences grounded only in the supplied quote and recent prices. Do not return punctuation-only text." },
-    side: { type: "string", enum: ["BUY", "SELL"] },
-    action: { type: "string", enum: ["TRADE_NOW", "WAIT"] },
-    entry: { type: "number" },
-    stopLoss: { type: "number" },
-    takeProfit: { type: "number" },
-    confidence: { type: "number", minimum: 0, maximum: 100 },
-    timeframe: { type: "string" },
-    reasons: { type: "array", items: { type: "string" } }
+    decision: { type: "string", enum: ["BUY", "SELL", "WAIT"] },
+    commentary: { type: "string", description: "Two to four concise sentences explaining the decision using only supplied evidence." },
+    reasons: { type: "array", items: { type: "string" } },
+    bullScenario: { type: "string" },
+    bearScenario: { type: "string" },
+    risks: { type: "array", items: { type: "string" } }
   },
-  required: [
-    "commentary", "side", "action", "entry", "stopLoss",
-    "takeProfit", "confidence", "timeframe", "reasons"
-  ]
+  required: ["decision", "commentary", "reasons", "bullScenario", "bearScenario", "risks"]
 };
 
 function cors(origin) {
@@ -124,34 +118,89 @@ export default {
     }
 
     const timeframe = String(input.timeframe || "1h").slice(0, 8);
-    const facts = {
-      symbol,
-      timeframe,
-      price,
-      bid: positive(input.bid),
-      ask: positive(input.ask),
-      change24h: Number.isFinite(Number(input.change24h)) ? Number(input.change24h) : null,
-      bias: String(input.bias || "unknown").slice(0, 32),
-      recentPrices: Array.isArray(input.recentPrices)
-        ? input.recentPrices.slice(-20).map(Number).filter(Number.isFinite)
-        : [],
-      timestamp: positive(input.timestamp)
-    };
+    let facts = null;
+    let allowedDirections = ["WAIT"];
+    if (task === "trade-analysis") {
+      const evidence = input.evidence;
+      if (!evidence || evidence.version !== 2 || evidence.symbol !== symbol ||
+          evidence.timeframe !== timeframe || evidence.dataQuality?.ready !== true ||
+          !Array.isArray(evidence.candles?.sample) || evidence.candles.sample.length < 80 ||
+          !Array.isArray(evidence.indicators?.factors) ||
+          !evidence.eligibility?.buy || !evidence.eligibility?.sell) {
+        return json({ error: "INVALID_ANALYSIS_EVIDENCE", message: "The market evidence is incomplete or inconsistent. Refresh prices and retry." }, 422, origin);
+      }
+      const quoteAge = Number(evidence.quote?.ageMs);
+      const bars = Number(evidence.candles?.bars);
+      const priceNow = Number(evidence.quote?.price);
+      if (!Number.isFinite(quoteAge) || quoteAge < -60000 || quoteAge > 36 * 60 * 60 * 1000 ||
+          !Number.isFinite(bars) || bars < 80 || !Number.isFinite(priceNow) || priceNow <= 0 ||
+          evidence.candles.sample.some(row => !Array.isArray(row) || row.length < 6 ||
+            row.slice(0, 5).some(value => !Number.isFinite(Number(value))))) {
+        return json({ error: "INVALID_ANALYSIS_EVIDENCE", message: "The candle or quote values failed validation. Refresh market data and retry." }, 422, origin);
+      }
+      allowedDirections = ["WAIT"];
+      if (evidence.eligibility.buy.allowed === true) allowedDirections.push("BUY");
+      if (evidence.eligibility.sell.allowed === true) allowedDirections.push("SELL");
+      facts = {
+        version: 2,
+        symbol,
+        timeframe,
+        quote: evidence.quote,
+        candleHistory: {
+          bars: evidence.candles.bars,
+          lastClosedAt: evidence.candles.lastClosedAt,
+          ageMs: evidence.candles.ageMs,
+          quoteDeviationAtr: evidence.candles.quoteDeviationAtr,
+          // Chronological [openTime, open, high, low, close, volume] rows.
+          rows: evidence.candles.sample.slice(-80),
+        },
+        indicators: evidence.indicators,
+        structure: evidence.structure,
+        multiTimeframe: evidence.multiTimeframe,
+        deterministicAssessment: {
+          bullishScore: evidence.scoring.bullish,
+          bearishScore: evidence.scoring.bearish,
+          netScore: evidence.scoring.net,
+          evidenceQuality: evidence.scoring.quality,
+          trendStrengthConfirmed: evidence.scoring.adxTrendConfirmed,
+          timeframeAligned: evidence.scoring.timeframeAligned,
+        },
+        riskEngine: {
+          eligibleDirections: allowedDirections,
+          buy: evidence.eligibility.buy,
+          sell: evidence.eligibility.sell,
+        },
+        instruction: "OHLC rows are chronological completed candles. Volume may be unavailable or tick volume for spot FX/CFDs. The quote and candle history can be sourced from different providers; consider the supplied deviation measurement."
+      };
+    } else {
+      facts = {
+        symbol,
+        timeframe,
+        price,
+        bid: positive(input.bid),
+        ask: positive(input.ask),
+        change24h: Number.isFinite(Number(input.change24h)) ? Number(input.change24h) : null,
+        bias: String(input.bias || "unknown").slice(0, 32),
+        recentPrices: Array.isArray(input.recentPrices) ? input.recentPrices.slice(-20).map(Number).filter(Number.isFinite) : [],
+        timestamp: positive(input.timestamp)
+      };
+    }
 
     const system = task === "trade-analysis"
       ? [
-          "You are BerreX, a cautious FX, metals, crypto and equity market research assistant.",
-          "Analyse only the supplied current quote and recent prices. Do not claim access to indicators, order books, news, macro events or chart history unless those exact facts are provided.",
-          "Never guarantee profit. Do not force a trade. If the supplied evidence does not show a clear edge, choose action WAIT.",
-          "Return the exact JSON object required by the response schema. No markdown and no text outside JSON.",
-          "side must always be BUY or SELL, including when action is WAIT. For WAIT, side is only the direction that would be preferable if a setup later forms; it is not an instruction to trade.",
-          "For BUY, entry should be near ask, stopLoss below entry and takeProfit above entry. For SELL, entry should be near bid, stopLoss above entry and takeProfit below entry.",
-          "For WAIT, use the current price as entry and provide sensible nearby reference levels only if they can be estimated from the supplied recent prices. Otherwise set stopLoss and takeProfit equal to entry.",
-          "confidence is an integer from 0 to 100. reasons must contain concise evidence from supplied values only.",
-          "Commentary must be 1-3 complete, useful sentences grounded in the supplied prices. Never return commas or punctuation alone.",
-          "Use the requested timeframe exactly."
+          "You are BerreX Market Analyst. You interpret structured technical-analysis evidence; you do not calculate or invent execution prices.",
+          "Read the selected timeframe, completed OHLC candles, candle bodies and wicks, swing structure, trend, RSI, EMA/SMA, MACD, ADX/DMI, ATR, Bollinger Bands, Stochastic, volume availability, support/resistance, spread and higher/lower timeframe context together.",
+          "Start with market regime: trending, weak-trend or ranging. Distinguish a trend continuation from an overextended move, a genuine breakout from a wick-only false break, and a rejection from a confirmed reversal.",
+          "RSI overbought is not automatically a sell and oversold is not automatically a buy. MACD direction alone is not an entry. ADX measures trend strength, not direction; use +DI/-DI for direction. Never treat unavailable volume as zero or as confirmation.",
+          "Respect the candle sample order and use only completed candles. Do not claim candlestick patterns, support/resistance touches or breakouts unless they are visible in supplied OHLC data/structure.",
+          "Prioritize higher-timeframe context. A lower-timeframe setup against a clear higher-timeframe trend needs exceptional evidence; otherwise choose WAIT. For daily analysis, a weekly context is not supplied, so do not claim weekly confirmation.",
+          "Only choose BUY or SELL if that exact direction appears in riskEngine.eligibleDirections. If neither side is eligible, choose WAIT. If the technical evidence conflicts, price is extended, the setup is late, or the case is ambiguous, choose WAIT.",
+          "The deterministic risk engine owns entry, stop-loss, take-profit, spread checks and reward/risk. NEVER output or suggest numeric entry, stop-loss, target, pip distance or position-size values. Do not propose alternative levels. The UI will use the validated engine plan exactly.",
+          "The evidenceQuality number is a rules-based evidence score, not a win probability. Do not call it a percentage chance of success.",
+          "Return only the required JSON. Give 2-4 useful commentary sentences, 2-5 concise evidence-based reasons, a conditional bullish and bearish scenario, and up to 4 concrete risks. Be specific but do not fabricate news, order flow, liquidity, sessions or events.",
+          "No guaranteed outcomes, no certainty language, no forcing a trade. WAIT is a successful analytical conclusion."
         ].join(" ")
-      : "You are BerreX Pair Intelligence, a market research assistant. Explain the supplied quote, reported 24-hour move and stated bias in 2-4 concise paragraphs. Clearly distinguish supplied facts from uncertainty. Do not invent indicators, support/resistance, news or live events. Suggest what indicators or macro context the trader could check next. No guaranteed predictions or personalized financial advice.";
+      : "You are BerreX Pair Intelligence, a market research assistant. Explain supplied market facts and uncertainty. Do not invent indicators, support/resistance, news or live events. No guaranteed predictions or personalized financial advice.";
 
     let result;
     try {
@@ -187,51 +236,30 @@ export default {
         const trade = rawResponse && typeof rawResponse === "object"
           ? rawResponse
           : parseJson(typeof rawResponse === "string" ? rawResponse : "");
-        const side = String(trade.side || "").toUpperCase();
-        const action = String(trade.action || "").toUpperCase();
-        if (!["BUY", "SELL"].includes(side) || !["TRADE_NOW", "WAIT"].includes(action)) {
-          throw new Error("Invalid trade direction or action");
-        }
+        let decision = String(trade.decision || "").toUpperCase();
+        if (!["BUY", "SELL", "WAIT"].includes(decision)) throw new Error("Invalid analysis decision.");
+        // Server-side validation is authoritative. The model cannot turn an
+        // ineligible side into a trade even if it ignores its own instructions.
+        if (!allowedDirections.includes(decision)) decision = "WAIT";
 
-        const entry = positive(trade.entry);
-        const stopLoss = positive(trade.stopLoss);
-        const takeProfit = positive(trade.takeProfit);
-        if (action === "TRADE_NOW") {
-          if (!entry || !stopLoss || !takeProfit) throw new Error("Trade levels must be positive numbers");
-          const validBuy = side === "BUY" && stopLoss < entry && entry < takeProfit;
-          const validSell = side === "SELL" && takeProfit < entry && entry < stopLoss;
-          if (!validBuy && !validSell) throw new Error("Trade levels are not on the correct side of entry");
-        }
-
-        const confidence = Math.max(0, Math.min(100, Number(trade.confidence) || 0));
-        const reasons = Array.isArray(trade.reasons)
-          ? trade.reasons.map(value => String(value).slice(0, 220)).filter(Boolean).slice(0, 6)
+        const cleanList = (value, max, limit) => Array.isArray(value)
+          ? value.map(item => String(item).trim().slice(0, limit)).filter(Boolean).slice(0, max)
           : [];
-        const rawCommentary = String(trade.commentary || "").trim();
-        const commentary = rawCommentary.replace(/[\\s,.;:!?-]/g, "").length >= 12
-          ? rawCommentary.slice(0, 520)
-          : action === "WAIT"
-            ? "The model returned WAIT. No trade has been recommended from the supplied market data."
-            : "The model generated a setup from the supplied market data. Verify the entry, stop-loss and target against the latest quote before acting.";
+        const commentary = String(trade.commentary || "").trim().slice(0, 1000) ||
+          (decision === "WAIT" ? "The evidence does not support a sufficiently clear trade. Waiting is the prudent conclusion." : "The selected direction is supported by the supplied technical evidence and passed the deterministic risk filters.");
+        const reasons = cleanList(trade.reasons, 5, 260);
+        const bullScenario = String(trade.bullScenario || "A sustained close above the nearest resistance would strengthen the bullish case.").slice(0, 500);
+        const bearScenario = String(trade.bearScenario || "A sustained close below the nearest support would strengthen the bearish case.").slice(0, 500);
+        const risks = cleanList(trade.risks, 4, 220);
 
         return json({
-          trade: {
-            commentary,
-            side,
-            action,
-            entry: entry || price,
-            stopLoss: stopLoss || entry || price,
-            takeProfit: takeProfit || entry || price,
-            confidence,
-            timeframe: String(trade.timeframe || timeframe).slice(0, 24),
-            reasons
-          },
+          trade: { decision, commentary, reasons, bullScenario, bearScenario, risks },
           commentary,
           quota
         }, 200, origin);
       } catch (error) {
         return json({
-          error: "Cloudflare AI returned invalid trade-analysis JSON",
+          error: "Cloudflare AI returned invalid analysis JSON",
           detail: String(error?.message || "").slice(0, 160)
         }, 502, origin);
       }
