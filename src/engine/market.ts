@@ -327,7 +327,10 @@ async function discoverBiquoteSymbols(force = false): Promise<void> {
         if (name && normalized && !providerNames.has(normalized)) providerNames.set(normalized, name);
       }
 
-      const nextMap: Record<string, string> = { ...BIQUOTE_DEFAULT_TO_APP };
+      const nextMap: Record<string, string> = Object.fromEntries(
+        Object.entries(BIQUOTE_DEFAULT_TO_APP).map(([name, sym]) => [normalizeBiquoteSymbol(name), sym])
+      );
+      const nextSymbols = [...Object.keys(BIQUOTE_DEFAULT_TO_APP)];
       const claimedAppSymbols = new Set(Object.values(nextMap));
 
       for (const instrument of INSTRUMENTS) {
@@ -345,17 +348,19 @@ async function discoverBiquoteSymbols(force = false): Promise<void> {
           providerName = providerNames.get(normalizeBiquoteSymbol(candidate)) ?? '';
           if (providerName) break;
         }
-        if (!providerName || claimedAppSymbols.has(instrument.sym)) continue;
-        if (Object.prototype.hasOwnProperty.call(nextMap, providerName)) continue;
+        const providerKey = normalizeBiquoteSymbol(providerName);
+        if (!providerKey || claimedAppSymbols.has(instrument.sym)) continue;
+        if (Object.prototype.hasOwnProperty.call(nextMap, providerKey)) continue;
 
-        nextMap[providerName] = instrument.sym;
+        nextMap[providerKey] = instrument.sym;
+        nextSymbols.push(providerName);
         claimedAppSymbols.add(instrument.sym);
       }
 
       // Never replace a working seed map with an empty or implausibly small result.
-      if (Object.keys(nextMap).length >= Object.keys(BIQUOTE_DEFAULT_TO_APP).length) {
+      if (nextSymbols.length >= Object.keys(BIQUOTE_DEFAULT_TO_APP).length) {
         BIQUOTE_TO_APP = nextMap;
-        BIQUOTE_SYMBOLS = Object.keys(nextMap);
+        BIQUOTE_SYMBOLS = nextSymbols;
       }
       biquoteCatalogLoadedAt = Date.now();
     } catch {
