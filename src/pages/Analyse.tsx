@@ -39,7 +39,42 @@ export function AiEntry({ sym, compact }: { sym?: string; compact?: boolean }) {
 
 function useNow(ms = 1000) {
   const [n, setN] = useState(() => Date.now());
-  useEffect(() => { const t = window.setInterval(() => setN(Date.now()), ms); return () => window.clearInterval(t); }, [ms]);
+  useEffect(() => {
+    let timer: number | undefined;
+    let disposed = false;
+
+    // The browser may throttle timers while the tab is hidden or the phone is
+    // locked. The validity deadline is absolute, so resync from the clock
+    // whenever the page becomes active again.
+    const sync = () => setN(Date.now());
+    const schedule = () => {
+      if (disposed) return;
+      if (timer !== undefined) window.clearTimeout(timer);
+      const untilNextTick = ms - (Date.now() % ms) + 4;
+      timer = window.setTimeout(() => {
+        sync();
+        schedule();
+      }, untilNextTick);
+    };
+    const resume = () => {
+      sync();
+      schedule();
+    };
+
+    sync();
+    schedule();
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', resume);
+    window.addEventListener('pageshow', resume);
+
+    return () => {
+      disposed = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('pageshow', resume);
+    };
+  }, [ms]);
   return n;
 }
 const mmss = (ms: number) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
