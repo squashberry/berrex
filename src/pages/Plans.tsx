@@ -7,7 +7,7 @@ import { nav } from '../store/nav';
 import { settings, useSettings } from '../store/settings';
 import { toast } from '../store/toast';
 import {
-  COMPARE, CRYPTO_WALLETS, FAQ, GIFT_CARD_SHOP_URL, MAX_RECEIPT_MB, PLANS, RATES, activeCurrency, detectRegion, money, perMonth, planPrice, planUi, regionName, redeemGiftCard, shopReady, submitCryptoReceipt, usePlanUi, walletsReady, yearlySavePct,
+  COMPARE, CRYPTO_WALLETS, FAQ, GIFT_CARD_SHOP_URL, MAX_RECEIPT_MB, PLANS, RATES, activeCurrency, currentPlan, detectRegion, money, perMonth, planPrice, planUi, regionName, redeemGiftCard, shopReady, submitCryptoReceipt, usePlanUi, walletsReady, yearlySavePct,
   type CompareRow, type Period, type PlanId,
 } from '../engine/plans';
 
@@ -36,7 +36,7 @@ export function Plans({ params }: { params: { focus?: Paid } }) {
   const ui = usePlanUi();
   const s = useSettings();
   const cur = activeCurrency(ui);
-  const current: PlanId = s.sub?.plan ?? 'free';
+  const current: PlanId = currentPlan();
   const [pick, setPick] = useState<Paid>(params?.focus ?? (current === 'pro' ? 'plus' : 'plus'));
   const [open, setOpen] = useState<number | null>(0);
   const region = useMemo(() => regionName(detectRegion()), []);
@@ -136,7 +136,12 @@ function CompareLine({ r }: { r: CompareRow }) {
 }
 
 /* ───────── Checkout sheet ───────── */
-const fmtCode = (v: string) => (v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16).match(/.{1,4}/g) ?? []).join('-');
+const fmtCode = (v: string) => {
+  const raw = v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const hex = raw.replace(/^BRX/, '').replace(/[^A-F0-9]/g, '').slice(0, 24);
+  const groups = hex.match(/.{1,8}/g) ?? [];
+  return groups.length ? 'BRX-' + groups.join('-') : '';
+};
 const sizeLabel = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export function SubscribeSheet({ params, close }: { params: { plan: Paid }; close: () => void }) {
@@ -190,25 +195,27 @@ function GiftCardPay({ plan, price, cur, usd, onDone }: { plan: Paid; price: num
     const r = await redeemGiftCard({ code, plan, period: ui.period });
     setBusy(false);
     if (!r.ok) { setErr(r.error); return; }
-    settings.set({ sub: { plan, period: ui.period, since: Date.now() }, pending: undefined });
-    onDone(`Welcome to ${PLANS[plan].name}`, 'Your gift card was redeemed and your plan is active.');
+    if (!r.subscription) { setErr('The server did not return an active subscription.'); return; }
+    settings.set({ sub: r.subscription, pending: undefined });
+    const expiry = new Date(r.subscription.expiresAt || Date.now()).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    onDone(`Welcome to ${PLANS[plan].name}`, `Your B Giftcard was redeemed. Your plan is active until ${expiry}.`);
   };
   return (
     <div className="pay-block">
-      <Steps items={['Buy a BerreX gift card from our card shop', 'Copy the code from your card', 'Enter it below to activate']} />
+      <Steps items={['Buy a B Giftcard from Game4Gambia', 'Copy the code from your order receipt', 'Enter it below to activate']} />
       <a className={`shop-link ${ready ? '' : 'soon'}`} href={GIFT_CARD_SHOP_URL} target="_blank" rel="noopener noreferrer">
         <span className="uc-ico"><Icon name="gift" size={22} /></span>
-        <span><b>BerreX card shop</b><small>Get a card worth {money(price, cur)}{cur !== 'USD' ? ` (about ${money(usd, 'USD')})` : ''} or more</small></span>
+        <span><b>Game4Gambia Giftcard shop</b><small>Choose a card for {money(price, cur)} or more</small></span>
         <Icon name="ext" size={18} sw={2.4} />
       </a>
       <Field label="Gift card code">
         <div className="code-field">
-          <input value={code} onChange={e => setCode(fmtCode(e.target.value))} placeholder="XXXX-XXXX-XXXX-XXXX" inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} aria-label="Gift card code" />
+          <input value={code} onChange={e => setCode(fmtCode(e.target.value))} placeholder="BRX-XXXXXXXX-XXXXXXXX-XXXXXXXX" inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} aria-label="Gift card code" />
           {code && <button className="icon-btn" onClick={() => setCode('')} aria-label="Clear code"><Icon name="x" size={16} sw={2.6} /></button>}
         </div>
       </Field>
       {err && <div className="warn"><Icon name="info" size={16} /> {err}</div>}
-      <div className="sticky-cta"><Button full size="lg" icon="lock" disabled={code.replace(/-/g, '').length < 8 || busy} onClick={redeem}>{busy ? 'Checking code…' : 'Redeem and activate'}</Button></div>
+      <div className="sticky-cta"><Button full size="lg" icon="lock" disabled={code.replace(/[^A-Z0-9]/g, '').replace(/^BRX/, '').length !== 24 || busy} onClick={redeem}>{busy ? 'Checking code…' : 'Redeem and activate'}</Button></div>
     </div>
   );
 }
@@ -314,7 +321,7 @@ export function CurrencySheet({ close }: { params: any; close: () => void }) {
 
 /* ───────── Teasers used around the app ───────── */
 export function UpgradeCard({ plan = 'plus', title, text, icon = 'sparkle' }: { plan?: Paid; title: string; text: string; icon?: IconName }) {
-  const sub = settings.use().sub?.plan ?? 'free';
+  const sub = currentPlan();
   if (sub === 'plus' || (sub === 'pro' && plan === 'pro')) return null;
   return (
     <button className="upgrade-card" onClick={() => nav.push('plans', { focus: plan })}>
@@ -325,7 +332,7 @@ export function UpgradeCard({ plan = 'plus', title, text, icon = 'sparkle' }: { 
   );
 }
 export function PlanChip() {
-  const p = settings.use().sub?.plan ?? 'free';
+  const p = currentPlan();
   if (p === 'free') return null;
   return <em className={`plan-chip ${p}`}>{PLANS[p].name.toUpperCase()}</em>;
 }
