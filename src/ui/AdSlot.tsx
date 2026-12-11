@@ -1,22 +1,62 @@
 import { useEffect, useRef } from 'react';
+import { nav } from '../store/nav';
+import { usePlan, type PlanId } from '../engine/plans';
 
-type AdSlotName = 'home' | 'markets';
+/**
+ * Ad zones. Each zone is its own Adsterra Native Banner (own script URL and
+ * own container id), configured with VITE_ADSTERRA_<ZONE>_SCRIPT_URL and
+ * VITE_ADSTERRA_<ZONE>_CONTAINER_ID. A zone with no config renders nothing.
+ *   home    - Home feed banner
+ *   markets - Markets feed banner (separate zone from home)
+ *   popup   - first ad inside the random popup
+ *   popup2  - optional second ad stacked under it in the popup
+ */
+export type AdZone = 'home' | 'markets' | 'popup' | 'popup2';
 
 const env = import.meta.env as unknown as Record<string, string | undefined>;
-const SCRIPT_URL = env.VITE_ADSTERRA_HOME_SCRIPT_URL?.trim() || '';
-const CONTAINER_ID = env.VITE_ADSTERRA_HOME_CONTAINER_ID?.trim() || '';
-const VALID_SCRIPT_URL =
-  SCRIPT_URL.startsWith('https://') ||
-  SCRIPT_URL.startsWith('http://') ||
-  SCRIPT_URL.startsWith('//');
-const ENABLED = Boolean(SCRIPT_URL && CONTAINER_ID && VALID_SCRIPT_URL);
+function readZone(key: string) {
+  const script = env[`VITE_ADSTERRA_${key}_SCRIPT_URL`]?.trim() || '';
+  const id = env[`VITE_ADSTERRA_${key}_CONTAINER_ID`]?.trim() || '';
+  const valid = script.startsWith('https://') || script.startsWith('http://') || script.startsWith('//');
+  return { script, id, ok: Boolean(script && id && valid) };
+}
+const ZONES: Record<AdZone, ReturnType<typeof readZone>> = {
+  home: readZone('HOME'),
+  markets: readZone('MARKETS'),
+  popup: readZone('POPUP'),
+  popup2: readZone('POPUP2'),
+};
+export const zoneEnabled = (z: AdZone) => ZONES[z].ok;
 
-// BerreX is a single-page app: Home and Markets are mounted one at a time.
-// Keep one Adsterra zone/container alive and move it between those screens.
-// Removing/recreating the same zone script on every tab switch can leave the
-// network's script state stale and stop the banner from rendering.
-let sharedPlacement: HTMLElement | null = null;
-let sharedConfigKey: string | null = null;
+/** Header shared by every ad card: a clear "Sponsored" tag and a way to remove ads. */
+function createHeader() {
+  const head = document.createElement('div');
+  head.className = 'ad-slot-head';
+  const label = document.createElement('small');
+  label.className = 'ad-slot-label';
+  label.textContent = 'Sponsored';
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'ad-remove';
+  remove.textContent = 'Remove ads';
+  remove.hidden = currentPlan !== 'free';
+  remove.addEventListener('click', () => nav.push('plans'));
+  head.append(label, remove);
+  return head;
+}
+/** Free plan only: paid plans never need the upsell link. */
+let currentPlan: PlanId = 'free';
+function syncRemoveLinks(plan: PlanId) {
+  currentPlan = plan;
+  const roots: (HTMLElement | null)[] = [...placements.values(), shared300Placement];
+  roots.forEach(r => { const b = r?.querySelector<HTMLButtonElement>('.ad-remove'); if (b) b.hidden = plan !== 'free'; });
+}
+
+// BerreX is a single-page app, so each zone's script and container are created
+// once and then moved between screens. Removing and recreating a zone script on
+// every navigation can leave the network's script state stale and stop the
+// banner from rendering. Off-screen zones are parked, never destroyed.
+const placements = new Map<AdZone, HTMLElement>();
 let parkingNode: HTMLDivElement | null = null;
 
 function getParkingNode() {
@@ -39,65 +79,58 @@ function getParkingNode() {
   return parkingNode;
 }
 
-function createPlacement(slot: AdSlotName) {
+function createPlacement(zone: AdZone) {
+  const cfg = ZONES[zone];
   const aside = document.createElement('aside');
   aside.className = 'ad-slot';
   aside.setAttribute('aria-label', 'Advertisement');
-  aside.dataset.adSlot = slot;
-
-  const label = document.createElement('small');
-  label.className = 'ad-slot-label';
-  label.textContent = 'Sponsored';
+  aside.dataset.adSlot = zone;
 
   // Keep Adsterra's supplied order: script immediately before its container.
   const script = document.createElement('script');
   script.async = true;
   script.setAttribute('fetchpriority', 'high');
-  script.src = SCRIPT_URL.startsWith('//') ? 'https:' + SCRIPT_URL : SCRIPT_URL;
+  script.src = cfg.script.startsWith('//') ? 'https:' + cfg.script : cfg.script;
   script.setAttribute('data-cfasync', 'false');
-  script.dataset.berrexAdsterra = slot;
+  script.dataset.berrexAdsterra = zone;
 
   const frame = document.createElement('div');
-  frame.id = CONTAINER_ID;
+  frame.id = cfg.id;
   frame.className = 'ad-slot-frame';
 
-  aside.append(label, script, frame);
+  aside.append(createHeader(), script, frame);
   return aside;
 }
 
-export function AdSlot({ slot }: { slot: AdSlotName }) {
+export function AdSlot({ slot }: { slot: AdZone }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const plan = usePlan();
+  useEffect(() => { syncRemoveLinks(plan); }, [plan]);
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!ENABLED || !host) return;
+    if (!ZONES[slot].ok || !host) return;
 
-    const configKey = SCRIPT_URL + '|' + CONTAINER_ID;
-    if (!sharedPlacement || sharedConfigKey !== configKey) {
-      sharedPlacement?.remove();
-      sharedPlacement = createPlacement(slot);
-      sharedConfigKey = configKey;
+    let placement = placements.get(slot);
+    if (!placement) {
+      placement = createPlacement(slot);
+      placements.set(slot, placement);
     }
 
-    sharedPlacement.dataset.adSlot = slot;
-    const script = sharedPlacement.querySelector<HTMLScriptElement>('script');
-    if (script) script.dataset.berrexAdsterra = slot;
-
-    // Move the existing zone and its rendered creative into the active tab.
-    host.appendChild(sharedPlacement);
+    // Move the existing zone and its rendered creative into the active screen.
+    host.appendChild(placement);
 
     return () => {
       // Park it in the live document instead of destroying the zone. This
       // keeps the container discoverable if Adsterra is still loading.
-      if (sharedPlacement?.parentElement === host) {
-        getParkingNode().appendChild(sharedPlacement);
+      if (placement.parentElement === host) {
+        getParkingNode().appendChild(placement);
       }
     };
   }, [slot]);
 
-  if (!ENABLED) return null;
+  if (!ZONES[slot].ok) return null;
 
-  // display: contents lets the injected ad retain its normal page-flow position.
   return <div ref={hostRef} className="ad-slot-anchor" />;
 }
 
@@ -142,14 +175,10 @@ function create300Placement() {
   aside.setAttribute('aria-label', 'Advertisement');
   aside.dataset.adSlot = 'display-300x250';
 
-  const label = document.createElement('small');
-  label.className = 'ad-slot-label';
-  label.textContent = 'Sponsored';
-
   const frame = document.createElement('div');
   frame.className = 'adsterra-300x250-frame';
 
-  aside.append(label, frame);
+  aside.append(createHeader(), frame);
   return { aside, frame };
 }
 
@@ -160,6 +189,8 @@ function create300Placement() {
  */
 export function Adsterra300x250() {
   const hostRef = useRef<HTMLDivElement>(null);
+  const plan = usePlan();
+  useEffect(() => { syncRemoveLinks(plan); }, [plan]);
 
   useEffect(() => {
     const host = hostRef.current;

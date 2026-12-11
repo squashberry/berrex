@@ -8,6 +8,7 @@ import { PAGES, SHEETS, TABS } from './registry';
 import { Splash, Welcome, CreateProfile } from './pages/Onboarding';
 import { clock } from './lib/fmt';
 import { syncGiftCardSubscription } from './engine/plans';
+import { AdPopup } from './ui/AdPopup';
 
 function useTheme() {
   const { theme } = useSettings();
@@ -164,6 +165,7 @@ function Main() {
       <TabBar />
       {n.sheets.map((r, i) => <SheetLayer key={r.key} r={r} index={i} total={n.sheets.length} />)}
       <Tips />
+      <AdPopup />
     </>
   );
 }

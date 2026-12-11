@@ -239,13 +239,22 @@ button.asset-row:active, button.pos-row:active, button.news-row:active, button.e
 
 
 /* ───────── Adsterra placements ───────── */
-.ad-slot { width: 100%; display: grid; justify-items: center; gap: 7px; padding: 10px 8px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); overflow: hidden; }
-.ad-slot-label { display: block; width: 100%; text-align: center; font-size: 9px; line-height: 1; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
-.ad-slot-frame { width: 100%; max-width: 728px; min-height: 90px; display: grid; place-items: center; overflow: hidden; }
+.ad-slot { position: relative; width: 100%; display: grid; justify-items: center; gap: 10px; margin: 18px 0; padding: 10px 12px 14px; border-radius: 28px; background: var(--card); box-shadow: var(--shadow-sm); overflow: hidden; }
+.ad-slot::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--gloss); opacity: .85; }
+.ad-slot-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+.ad-slot-label { display: inline-flex; align-items: center; height: 22px; padding: 0 10px; border-radius: 11px; background: var(--bg); color: var(--muted); font-size: 10px; line-height: 1; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.ad-remove { height: 26px; padding: 0 12px; border-radius: 13px; background: var(--ysoft); color: #7a5c00; font-size: 11.5px; font-weight: 800; transition: transform .2s var(--ease); } .ad-remove:active { transform: scale(.94); } .ad-remove[hidden] { display: none; }
+:root[data-theme='dark'] .ad-remove { background: rgba(255, 221, 42, .14); color: var(--y); }
+.ad-slot-frame { width: 100%; max-width: 728px; min-height: 90px; display: grid; place-items: center; overflow: hidden; border-radius: 18px; background: var(--bg); }
 .ad-slot-frame iframe, .ad-slot-frame img { max-width: 100%; border: 0; }
+/* While an ad loads show a quiet shimmer. If nothing ever renders, the whole card folds away. */
+.ad-slot:not(:has(iframe, img, ins, a)) .ad-slot-frame, .ad-slot:not(:has(iframe, img, ins, a)) .adsterra-300x250-frame { background: linear-gradient(100deg, var(--bg) 30%, color-mix(in srgb, var(--card) 70%, var(--bg)) 50%, var(--bg) 70%); background-size: 200% 100%; animation: adShimmer 1.6s linear infinite; }
+.ad-slot:not(:has(iframe, img, ins, a)) { animation: adFold .4s var(--ease) 8s forwards; }
+@keyframes adShimmer { to { background-position: -200% 0; } }
+@keyframes adFold { to { max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; opacity: 0; border-width: 0; } }
 
 .adsterra-300x250-anchor { display: block; width: 100%; }
-.ad-slot-display-300 { margin: 14px 0; }
+.ad-slot-display-300 { margin: 18px 0; }
 .adsterra-300x250-frame {
   width: 300px;
   height: 250px;
@@ -253,6 +262,8 @@ button.asset-row:active, button.pos-row:active, button.news-row:active, button.e
   display: grid;
   place-items: center;
   overflow: hidden;
+  border-radius: 18px;
+  background: var(--bg);
 }
 .adsterra-300x250-frame iframe {
   display: block;
@@ -261,3 +272,27 @@ button.asset-row:active, button.pos-row:active, button.news-row:active, button.e
   max-width: 100%;
   border: 0;
 }
+
+/* ───────── Popup ad ───────── */
+.ad-pop { position: absolute; inset: 0; z-index: 300; display: grid; place-items: center; padding: 20px; }
+.ad-pop-backdrop { position: absolute; inset: 0; background: rgba(10, 8, 0, .55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: fade .3s both; }
+.ad-pop-card { position: relative; width: min(100%, 360px); max-height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px 12px 12px; border-radius: 30px; background: var(--card); box-shadow: var(--shadow), 0 30px 60px -20px rgba(0, 0, 0, .5); overflow: hidden; animation: adPopIn .5s var(--ease) both; }
+.ad-pop-card::before { content: ''; position: absolute; inset: 0 0 auto; height: 4px; background: var(--gloss); }
+@keyframes adPopIn { from { opacity: 0; transform: translateY(24px) scale(.92); } to { opacity: 1; transform: none; } }
+.ad-pop-body { display: grid; gap: 10px; overflow-y: auto; padding-top: 22px; }
+.ad-pop-body .ad-slot { margin: 0; padding: 8px; box-shadow: none; background: var(--bg); }
+.ad-pop-body .ad-slot::before { display: none; }
+.ad-pop-body .ad-slot-anchor + .ad-slot-anchor .ad-slot-head, .ad-pop .ad-remove { display: none; }
+.ad-pop-body .ad-slot-frame { background: var(--card); }
+.ad-pop-close { position: absolute; top: 10px; right: 10px; z-index: 2; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); color: var(--ink); font-size: 16px; font-weight: 800; }
+.ad-pop-close:disabled { cursor: default; }
+.ad-pop-close b { animation: adTick 1s var(--ease) both; font-variant-numeric: tabular-nums; }
+@keyframes adTick { from { transform: scale(1.5); opacity: 0; } to { transform: none; opacity: 1; } }
+.ad-pop-close svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.ad-pop-close svg circle { fill: none; stroke: var(--y2); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 100.5; animation: adRing 3s linear forwards; }
+@keyframes adRing { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 100.5; } }
+.ad-pop-close.ready { background: var(--gloss); color: #111; animation: adReady .4s var(--ease); }
+@keyframes adReady { from { transform: scale(.7); } to { transform: none; } }
+.ad-pop-remove { align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 17px; background: var(--ysoft); color: #7a5c00; font-size: 12.5px; font-weight: 800; }
+:root[data-theme='dark'] .ad-pop-remove { background: rgba(255, 221, 42, .14); color: var(--y); }
+@media (prefers-reduced-motion: reduce) { .ad-pop-card, .ad-pop-close b, .ad-pop-close.ready { animation: none; } }

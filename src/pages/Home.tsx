@@ -127,12 +127,12 @@ export function Home() {
       </div>
 
       <PromoCarousel />
-      <AdSlot slot="home" />
 
       <SectionHead title="Your Watchlist" action="Edit" onAction={() => nav.goMarkets('watch')} />
       <div className="list card-list">
         {watch.length ? watch.map(w => <AssetRow key={w} sym={w} />) : <Empty icon="star" title="Nothing watched yet" text="Tap the star on any market to pin it here." action="Browse markets" onAction={() => nav.tab('markets')} />}
       </div>
+      <AdSlot slot="home" />
 
       <SectionHead title="Market pulse" sub={`${breadth.up} up · ${breadth.down} down`} action="Heatmap" onAction={() => nav.push('heatmap')} />
       <section className="card pulse-card">

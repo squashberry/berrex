@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, Fragment } from 'react';
 import { Icon } from '../lib/icons';
 import { Chips, AssetRow, Delta, AssetIcon, LivePrice, Empty } from '../ui/kit';
 import { Sparkline } from '../ui/charts';
@@ -47,14 +47,17 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
       <div className="list-tools"><small>{list.length} markets · {LABEL[n.sort]}</small>
         <div className="seg-mini"><button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} aria-label="List"><Icon name="news" size={16} /></button><button className={view === 'tiles' ? 'on' : ''} onClick={() => setView('tiles')} aria-label="Tiles"><Icon name="grid" size={16} /></button></div>
       </div>
-      {!demo && <AdSlot slot="markets" />}
+      {!demo && view === 'tiles' && <AdSlot slot="markets" />}
       {!list.length && <Empty icon="search" title="No markets found" text={cat === 'watch' ? 'Star a market to pin it to your watchlist.' : 'Try a different search term or category.'} />}
       {view === 'list' ? (
         <div className="list card-list">
-          {list.map(i => (
-            <AssetRow key={i.sym} sym={i.sym} onClick={() => open(i.sym)} right={demo ? undefined : (
+          {list.map((i, k) => (
+            <Fragment key={i.sym}>
+            {!demo && k === 6 && <AdSlot slot="markets" />}
+            <AssetRow sym={i.sym} onClick={() => open(i.sym)} right={demo ? undefined : (
               <span className={s.watch.includes(i.sym) ? 'star on' : 'star'} role="button" tabIndex={0} aria-label="Toggle watchlist" onClick={e => { e.stopPropagation(); toggleWatch(i.sym); }}><Icon name="star" size={18} fill={s.watch.includes(i.sym) ? 'currentColor' : 'none'} /></span>
             )} />
+            </Fragment>
           ))}
         </div>
       ) : (
