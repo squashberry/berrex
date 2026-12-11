@@ -97,6 +97,12 @@ export default {
     catch { return json({ error: "Invalid JSON body" }, 400, origin); }
 
     const task = input.task === "trade-analysis" ? "trade-analysis" : "pair-insight";
+    const symbol = String(input.symbol || "").slice(0, 20);
+    const price = Number(input.price);
+    if (!symbol || !Number.isFinite(price) || price <= 0) {
+      return json({ error: "A valid symbol and price are required" }, 400, origin);
+    }
+
     let quota = null;
     if (task === "trade-analysis") {
       const installationId = String(input.installationId || "");
@@ -115,11 +121,6 @@ export default {
           quota
         }, 429, origin);
       }
-    }
-    const symbol = String(input.symbol || "").slice(0, 20);
-    const price = Number(input.price);
-    if (!symbol || !Number.isFinite(price) || price <= 0) {
-      return json({ error: "A valid symbol and price are required" }, 400, origin);
     }
 
     const timeframe = String(input.timeframe || "1h").slice(0, 8);
