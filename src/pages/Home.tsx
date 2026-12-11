@@ -180,7 +180,7 @@ export function Home() {
         <div><b>Looking for ideas?</b><small>Compare any two markets side by side, or scan the heatmap.</small></div>
         <Button size="sm" kind="dark" onClick={() => nav.push('compare')}>Compare</Button>
       </section>
-      <p className="fine">Prices in BerreX are simulated for learning. Nothing here is financial advice.</p>
+      <p className="fine">Indicative live prices from Biquote and Yahoo Finance. Demo trades use virtual money. Not financial advice.</p>
     </div>
   );
 }
