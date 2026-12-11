@@ -64,7 +64,7 @@ type SignalRConnection = {
   invoke(methodName: string, ...args: any[]): Promise<any>;
 };
 type SignalRBuilder = {
-  withUrl(url: string): SignalRBuilder;
+  withUrl(url: string, options?: { withCredentials?: boolean }): SignalRBuilder;
   withAutomaticReconnect(): SignalRBuilder;
   build(): SignalRConnection;
 };
@@ -297,7 +297,9 @@ async function startBiquoteStream(): Promise<void> {
   }
 
   const connection = new signalR.HubConnectionBuilder()
-    .withUrl(BIQUOTE_HUB)
+    // Biquote's public hub does not use cookies; avoid SignalR's default
+    // credentialed CORS negotiation request.
+    .withUrl(BIQUOTE_HUB, { withCredentials: false })
     .withAutomaticReconnect()
     .build();
   biquoteConnection = connection;
