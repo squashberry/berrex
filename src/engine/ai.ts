@@ -26,7 +26,7 @@ export type AnalysisResult = {
   window: string;
   rr: number;
   levels: { entry: number; stopLoss: number; takeProfit: number; takeProfit2?: number; support: number; resistance: number };
-  mtf?: { tf: AiTF; bias: Bias }[];
+  mtf?: { tf: AiTF; relation: 'higher' | 'lower'; bias: Bias }[];
   scenarios: { bull: string; bear: string };
   reasons: string[];
   factors: { label: string; detail: string; tone: 'up' | 'down' | 'flat' }[];
@@ -202,7 +202,7 @@ export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisRes
     window: WINDOW[req.tf],
     rr: plan?.rr ?? 0,
     levels,
-    mtf: evidence.multiTimeframe.map(x => ({ tf: x.tf, bias: x.bias })),
+    mtf: evidence.multiTimeframe.map(x => ({ tf: x.tf, relation: x.relation, bias: x.bias })),
     scenarios: { bull: bullScenario, bear: bearScenario },
     reasons: reasons.length ? reasons : ['The model did not return concise supporting reasons.'],
     factors,
