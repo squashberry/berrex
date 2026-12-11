@@ -532,21 +532,19 @@ startMarketFeed();
 export function getCandles(sym: string, tf: TF, count = 90): Candle[] {
   const key = `${sym}|${tf}`;
   const cached = candleCache.get(key);
-  // Reuse what we already have immediately, but fetch the requested history
-  // when a larger chart asks for more bars (e.g. 120 -> 300 on Full chart).
-  if (!cached || cached.length < count) {
+  if (!cached || !cached.length) {
     if ((candleRetryAt.get(key) ?? 0) <= Date.now()) void loadCandles(sym, tf, count).catch(() => undefined);
+    const q = snapshot.quotes[sym];
+    if (q?.live) return [{ t: q.ts, o: q.price, h: q.price, l: q.price, c: q.price, v: 0 }];
+    return [];
   }
-  if (cached?.length) return cached.slice(-count);
-  const q = snapshot.quotes[sym];
-  if (q?.live) return [{ t: q.ts, o: q.price, h: q.price, l: q.price, c: q.price, v: 0 }];
-  return [];
+  return cached.slice(-count);
 }
 
 export async function loadCandles(sym: string, tf: TF, count = 120): Promise<Candle[]> {
   const key = `${sym}|${tf}`;
   const cached = candleCache.get(key);
-  if (cached && cached.length >= count) return cached.slice(-count);
+  if (cached && cached.length >= Math.min(count, 30)) return cached.slice(-count);
   const pending = candleRequests.get(key);
   if (pending) return pending;
   if ((candleRetryAt.get(key) ?? 0) > Date.now()) return cached?.slice(-count) ?? [];
