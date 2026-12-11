@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Chips, Empty, Field, PageHeader, SectionHead, Segmented } from '../ui/kit';
 import { Icon, type IconName } from '../lib/icons';
 import { AiOrb } from './Analyse';
@@ -7,7 +7,7 @@ import { nav } from '../store/nav';
 import { settings, useSettings } from '../store/settings';
 import { toast } from '../store/toast';
 import {
-  COMPARE, FAQ, PLANS, RATES, activeCurrency, detectRegion, money, perMonth, planPrice, planUi, regionName, startCheckout, usePlanUi, validatePromo, yearlySavePct,
+  COMPARE, CRYPTO_WALLETS, FAQ, GIFT_CARD_SHOP_URL, MAX_RECEIPT_MB, PLANS, RATES, activeCurrency, detectRegion, money, perMonth, planPrice, planUi, regionName, redeemGiftCard, shopReady, submitCryptoReceipt, usePlanUi, walletsReady, yearlySavePct,
   type CompareRow, type Period, type PlanId,
 } from '../engine/plans';
 
@@ -62,6 +62,13 @@ export function Plans({ params }: { params: { focus?: Paid } }) {
           <span className="yp-ico"><Icon name="trophy" size={22} /></span>
           <div><b>You're on {PLANS[current as Paid].name}</b><small>{s.sub.period === 'yearly' ? 'Yearly' : 'Monthly'} · since {new Date(s.sub.since).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</small></div>
           <button className="pill-btn" onClick={() => nav.sheet('confirm', { action: 'cancelPlan', title: 'Cancel your plan?', text: 'You will lose your Pro features at the end of the period.', ok: 'Cancel plan', danger: true })}>Manage</button>
+        </section>
+      )}
+
+      {s.pending && (
+        <section className="card your-plan pending">
+          <span className="yp-ico"><Icon name="clock" size={22} /></span>
+          <div><b>Payment under review</b><small>{PLANS[s.pending.plan].name} · {s.pending.period === 'yearly' ? 'Yearly' : 'Monthly'} · sent {new Date(s.pending.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</small></div>
         </section>
       )}
 
@@ -129,37 +136,17 @@ function CompareLine({ r }: { r: CompareRow }) {
 }
 
 /* ───────── Checkout sheet ───────── */
-const METHODS: { id: string; label: string; icon: IconName }[] = [
-  { id: 'card', label: 'Card', icon: 'bank' }, { id: 'wallet', label: 'Apple / Google Pay', icon: 'wallet' }, { id: 'transfer', label: 'Bank transfer', icon: 'send' },
-];
+const fmtCode = (v: string) => (v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16).match(/.{1,4}/g) ?? []).join('-');
+const sizeLabel = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
 export function SubscribeSheet({ params, close }: { params: { plan: Paid }; close: () => void }) {
   const ui = usePlanUi();
   const cur = activeCurrency(ui);
   const p = PLANS[params.plan];
-  const [method, setMethod] = useState('card');
-  const [promo, setPromo] = useState('');
-  const [disc, setDisc] = useState(0);
-  const [agree, setAgree] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  const [method, setMethod] = useState<'gift' | 'crypto'>('gift');
   const price = planPrice(params.plan, ui.period, cur);
-  const off = Math.round(price * disc * 100) / 100;
-  const total = price - off;
-
-  const applyPromo = async () => {
-    const d = await validatePromo(promo.trim());
-    if (d === null) { setDisc(0); toast.push({ title: 'Code not accepted', body: 'Check the code and try again.', tone: 'bad', icon: 'info' }); }
-    else { setDisc(d); toast.push({ title: 'Code applied', tone: 'ok', icon: 'check' }); }
-  };
-  const pay = async () => {
-    setBusy(true); setErr('');
-    const r = await startCheckout({ plan: params.plan, period: ui.period, currency: cur, method, promo: promo.trim() || undefined });
-    setBusy(false);
-    if (!r.ok) { setErr(r.error); return; }
-    settings.set({ sub: { plan: params.plan, period: ui.period, since: Date.now() } });
-    nav.closeAllSheets();
-    window.setTimeout(() => nav.sheet('success', { title: `Welcome to ${p.name}`, text: 'Your plan is active. Enjoy the full BerreX.', cta: 'Start exploring' }), 200);
-  };
+  const usdPrice = p.usd[ui.period];
+  const done = (title: string, text: string) => { nav.closeAllSheets(); window.setTimeout(() => nav.sheet('success', { title, text, cta: 'Done' }), 200); };
 
   return (
     <div className="sheet-body full">
@@ -169,27 +156,132 @@ export function SubscribeSheet({ params, close }: { params: { plan: Paid }; clos
         <div><b>BerreX {p.name}</b><small>{p.tagline}</small></div>
         <strong>{money(price, cur)}</strong>
       </section>
-
       <Chips value={ui.period} onChange={(period: Period) => planUi.set({ period })} options={[{ id: 'monthly', label: 'Monthly' }, { id: 'yearly', label: `Yearly · save ${yearlySavePct(params.plan)}%` }]} />
 
       <h3 className="group-title">Pay with</h3>
-      <div className="method-grid">{METHODS.map(m => <button key={m.id} className={method === m.id ? 'method on' : 'method'} onClick={() => setMethod(m.id)}><Icon name={m.icon} size={20} /><small>{m.label}</small></button>)}</div>
+      <div className="method-grid two">
+        <button className={method === 'gift' ? 'method on' : 'method'} onClick={() => setMethod('gift')}>
+          <Icon name="gift" size={22} /><b>Gift card</b><small>Instant activation</small>
+        </button>
+        <button className={method === 'crypto' ? 'method on' : 'method'} onClick={() => setMethod('crypto')}>
+          <Icon name="wallet" size={22} /><b>Crypto</b><small>Receipt reviewed</small>
+        </button>
+      </div>
 
-      <Field label="Promo code">
-        <div className="promo-field"><input value={promo} onChange={e => setPromo(e.target.value.toUpperCase())} placeholder="Enter code" autoCapitalize="characters" /><button className="pill-btn dark" disabled={!promo.trim()} onClick={applyPromo}>Apply</button></div>
+      {method === 'gift'
+        ? <GiftCardPay plan={params.plan} price={price} cur={cur} usd={usdPrice} onDone={done} />
+        : <CryptoPay plan={params.plan} price={price} cur={cur} usd={usdPrice} onDone={done} />}
+    </div>
+  );
+}
+
+function Steps({ items }: { items: string[] }) {
+  return <ol className="co-steps">{items.map((t, k) => <li key={t}><i>{k + 1}</i><span>{t}</span></li>)}</ol>;
+}
+
+function GiftCardPay({ plan, price, cur, usd, onDone }: { plan: Paid; price: number; cur: string; usd: number; onDone: (t: string, x: string) => void }) {
+  const ui = usePlanUi();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const ready = shopReady();
+  const redeem = async () => {
+    setBusy(true); setErr('');
+    const r = await redeemGiftCard({ code, plan, period: ui.period });
+    setBusy(false);
+    if (!r.ok) { setErr(r.error); return; }
+    settings.set({ sub: { plan, period: ui.period, since: Date.now() }, pending: undefined });
+    onDone(`Welcome to ${PLANS[plan].name}`, 'Your gift card was redeemed and your plan is active.');
+  };
+  return (
+    <div className="pay-block">
+      <Steps items={['Buy a BerreX gift card from our card shop', 'Copy the code from your card', 'Enter it below to activate']} />
+      <a className={`shop-link ${ready ? '' : 'soon'}`} href={GIFT_CARD_SHOP_URL} target="_blank" rel="noopener noreferrer">
+        <span className="uc-ico"><Icon name="gift" size={22} /></span>
+        <span><b>BerreX card shop</b><small>Get a card worth {money(price, cur)}{cur !== 'USD' ? ` (about ${money(usd, 'USD')})` : ''} or more</small></span>
+        <Icon name="ext" size={18} sw={2.4} />
+      </a>
+      <Field label="Gift card code">
+        <div className="code-field">
+          <input value={code} onChange={e => setCode(fmtCode(e.target.value))} placeholder="XXXX-XXXX-XXXX-XXXX" inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} aria-label="Gift card code" />
+          {code && <button className="icon-btn" onClick={() => setCode('')} aria-label="Clear code"><Icon name="x" size={16} sw={2.6} /></button>}
+        </div>
       </Field>
+      {err && <div className="warn"><Icon name="info" size={16} /> {err}</div>}
+      <div className="sticky-cta"><Button full size="lg" icon="lock" disabled={code.replace(/-/g, '').length < 8 || busy} onClick={redeem}>{busy ? 'Checking code…' : 'Redeem and activate'}</Button></div>
+    </div>
+  );
+}
 
-      <section className="card summary">
-        <div><span>{p.name} ({ui.period})</span><b>{money(price, cur)}</b></div>
-        {disc > 0 && <div><span>Discount</span><b className="up">−{money(off, cur)}</b></div>}
-        <hr />
-        <div className="total"><span>Total today</span><b>{money(total, cur)}</b></div>
-        {cur !== 'USD' && <small className="fine left">≈ {money(PLANS[params.plan].usd[ui.period], 'USD')} · rate {RATES[cur] ? `1 USD = ${RATES[cur].rate} ${cur}` : ''}</small>}
+function CryptoPay({ plan, price, cur, usd, onDone }: { plan: Paid; price: number; cur: string; usd: number; onDone: (t: string, x: string) => void }) {
+  const ui = usePlanUi();
+  const [wid, setWid] = useState(CRYPTO_WALLETS[0].id);
+  const w = CRYPTO_WALLETS.find(x => x.id === wid)!;
+  const [file, setFile] = useState<File | null>(null);
+  const [url, setUrl] = useState('');
+  const [big, setBig] = useState(false);
+  const [hash, setHash] = useState('');
+  const [agree, setAgree] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+
+  const pick = (f: File | undefined) => {
+    if (!f) return;
+    if (!f.type.startsWith('image/')) { setErr('Please choose an image (screenshot or photo of the receipt).'); return; }
+    if (f.size > MAX_RECEIPT_MB * 1048576) { setErr(`That image is over ${MAX_RECEIPT_MB} MB. Choose a smaller one.`); return; }
+    setErr(''); setFile(f); setBig(false); setUrl(old => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(f); });
+  };
+  const clear = () => { setFile(null); setUrl(''); setBig(false); if (input.current) input.current.value = ''; };
+  const copy = (text: string, what: string) => { navigator.clipboard?.writeText(text).then(() => toast.push({ title: `${what} copied`, tone: 'ok', icon: 'copy' }), () => toast.push({ title: 'Copy not available', tone: 'bad', icon: 'info' })); };
+  const submit = async () => {
+    if (!file) return;
+    setBusy(true); setErr('');
+    const r = await submitCryptoReceipt({ plan, period: ui.period, walletId: wid, txHash: hash.trim() || undefined, receipt: file, currency: cur });
+    setBusy(false);
+    if (!r.ok) { setErr(r.error); return; }
+    settings.set({ pending: { plan, period: ui.period, at: Date.now(), method: 'crypto' } });
+    onDone('Receipt received', 'We will activate your plan as soon as the payment is verified.');
+  };
+  const coins = [...new Set(CRYPTO_WALLETS.map(x => x.coin))];
+
+  return (
+    <div className="pay-block">
+      <Steps items={['Send the payment to the wallet below', 'Upload a screenshot of the receipt', 'Submit it for review']} />
+      {!walletsReady() && <div className="notice"><Icon name="info" size={16} /> Wallet addresses are not set up yet.</div>}
+
+      <h3 className="group-title">Choose coin and network</h3>
+      <div className="wallet-pick">
+        {CRYPTO_WALLETS.map(x => <button key={x.id} className={x.id === wid ? 'wp on' : 'wp'} onClick={() => setWid(x.id)}><b>{x.coin}</b><small>{x.network}</small></button>)}
+      </div>
+
+      <section className="card wallet-card">
+        <div className="wc-top"><span className="coin-dot">{w.coin.slice(0, 1)}</span><div><b>{w.coin}</b><small>{w.network}</small></div></div>
+        <small className="wc-label">Wallet address</small>
+        <button className="addr" onClick={() => copy(w.address, 'Address')} aria-label="Copy wallet address"><code>{w.address}</code><Icon name="copy" size={18} sw={2.2} /></button>
+        {w.memo && <><small className="wc-label">Memo / tag</small><button className="addr" onClick={() => copy(w.memo!, 'Memo')}><code>{w.memo}</code><Icon name="copy" size={18} sw={2.2} /></button></>}
+        <div className="wc-amount"><span>Amount to send</span><b>{money(price, cur)}{cur !== 'USD' ? ` · ${money(usd, 'USD')}` : ''}</b></div>
+        <p className="wc-warn"><Icon name="shield" size={15} /><span>Send {coins.length > 1 ? 'the equivalent of ' : ''}{money(usd, 'USD')} in {w.coin} on <b>{w.network}</b> only. Other networks can lose your funds.</span></p>
       </section>
 
-      <label className="check"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /><i><Icon name="check" size={15} sw={3.4} /></i><span>I agree to the terms and understand my plan renews until cancelled.</span></label>
+      <h3 className="group-title">Payment receipt</h3>
+      <input ref={input} type="file" accept="image/*" hidden onChange={e => pick(e.target.files?.[0])} />
+      {file && url ? (
+        <section className={`card receipt ${big ? 'big' : ''}`}>
+          <button className="rc-img" onClick={() => setBig(v => !v)} aria-label={big ? 'Shrink preview' : 'Enlarge preview'}><img src={url} alt="Receipt preview" /><span className="rc-zoom"><Icon name={big ? 'minus' : 'plus'} size={14} sw={3} /></span></button>
+          <div className="rc-meta"><div><b>{file.name}</b><small>{sizeLabel(file.size)} · ready to submit</small></div>
+            <button className="pill-btn" onClick={() => input.current?.click()}>Replace</button>
+            <button className="circle-btn sm" onClick={clear} aria-label="Remove receipt"><Icon name="trash" size={16} /></button></div>
+        </section>
+      ) : (
+        <button className="drop" onClick={() => input.current?.click()}><span className="uc-ico"><Icon name="plus" size={22} sw={2.6} /></span><b>Upload receipt screenshot</b><small>PNG or JPG, up to {MAX_RECEIPT_MB} MB. You can preview it before submitting.</small></button>
+      )}
+      <Field label="Transaction ID (optional)" hint="Helps us verify faster"><input className="plain-input" value={hash} onChange={e => setHash(e.target.value)} placeholder="Paste the transaction hash" autoComplete="off" spellCheck={false} /></Field>
+
+      <label className="check"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /><i><Icon name="check" size={15} sw={3.4} /></i><span>I have sent the payment and understand my plan activates after it is verified.</span></label>
       {err && <div className="warn"><Icon name="info" size={16} /> {err}</div>}
-      <div className="sticky-cta"><Button full size="lg" disabled={!agree || busy} onClick={pay} icon="lock">{busy ? 'Processing…' : `Subscribe · ${money(total, cur)}`}</Button></div>
+      <div className="sticky-cta"><Button full size="lg" icon="send" disabled={!file || !agree || busy} onClick={submit}>{busy ? 'Uploading…' : 'Submit for review'}</Button></div>
     </div>
   );
 }

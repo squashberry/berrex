@@ -27,6 +27,7 @@ export type Settings = {
   lessons: string[];
   brokerUrl: string;
   lastTip: number;
+  pending?: { plan: 'pro' | 'plus'; period: 'monthly' | 'yearly'; at: number; method: 'crypto' };
   sub?: { plan: 'free' | 'pro' | 'plus'; period: 'monthly' | 'yearly'; since: number };
 };
 

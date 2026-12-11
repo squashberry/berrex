@@ -62,7 +62,7 @@ export const FAQ: { q: string; a: string }[] = [
   { q: 'How does billing work?', a: 'Choose monthly or yearly. You see the exact price and total before you confirm.' },
   { q: 'Can I switch or cancel?', a: 'Yes. Open this screen any time to change your plan or cancel.' },
   { q: 'Why do prices show in my currency?', a: 'We show your local currency for reference. The final amount is confirmed at checkout.' },
-  { q: 'What payment methods are supported?', a: 'Available methods for your region are shown at checkout.' },
+  { q: 'How do I pay?', a: 'Redeem a BerreX gift card for instant activation, or pay with crypto and upload your receipt for review.' },
 ];
 
 /* ───── currency ───── */
@@ -134,29 +134,47 @@ export const perMonth = (id: Exclude<PlanId, 'free'>, p: Period, cur: string) =>
 /* ───── current subscription ───── */
 export type Sub = { plan: PlanId; period: Period; since: number };
 export const usePlan = (): PlanId => (settings.use().sub?.plan ?? 'free');
+export type Pending = { plan: Exclude<PlanId, 'free'>; period: Period; at: number; method: 'crypto' };
+
+/* ───── payment config (admin provides these) ───── */
+/** Where users buy BerreX gift cards. Admin: replace this URL. */
+export const GIFT_CARD_SHOP_URL = 'https://admin-will-provide-url';
+export type Wallet = { id: string; coin: string; network: string; address: string; memo?: string };
+/** Admin: replace these placeholders with real wallet addresses. */
+export const CRYPTO_WALLETS: Wallet[] = [
+  { id: 'usdt-trc20', coin: 'USDT', network: 'TRON (TRC20)', address: 'ADMIN_WALLET_ADDRESS' },
+  { id: 'usdt-bep20', coin: 'USDT', network: 'BNB Smart Chain (BEP20)', address: 'ADMIN_WALLET_ADDRESS' },
+  { id: 'btc', coin: 'BTC', network: 'Bitcoin', address: 'ADMIN_WALLET_ADDRESS' },
+  { id: 'eth', coin: 'ETH', network: 'Ethereum (ERC20)', address: 'ADMIN_WALLET_ADDRESS' },
+];
+export const walletsReady = () => CRYPTO_WALLETS.every(w => !w.address.startsWith('ADMIN_'));
+export const shopReady = () => !GIFT_CARD_SHOP_URL.includes('admin-will-provide-url');
+export const MAX_RECEIPT_MB = 5;
 
 /* ───── backend seams ───── */
-/** Set true only to preview the success flow locally. It grants nothing real. */
+/** Set true only to preview the success flows locally. It grants nothing real. */
 export const PREVIEW_CHECKOUT = false;
-export type CheckoutRequest = { plan: Exclude<PlanId, 'free'>; period: Period; currency: string; method: string; promo?: string };
 export type Outcome = { ok: true } | { ok: false; error: string };
+export type PaidPlan = Exclude<PlanId, 'free'>;
 
-export async function startCheckout(req: CheckoutRequest): Promise<Outcome> {
-  // TODO: call your backend, e.g.
-  //   const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify(req) });
-  //   return r.ok ? { ok: true } : { ok: false, error: (await r.json()).error };
+/** Instant: redeem a BerreX gift card code for the chosen plan. */
+export async function redeemGiftCard(req: { code: string; plan: PaidPlan; period: Period }): Promise<Outcome> {
+  // TODO: POST the code to your backend; it should verify, mark it used and activate the plan.
   void req;
-  if (!PREVIEW_CHECKOUT) return { ok: false, error: 'Checkout is not connected yet.' };
-  await new Promise(r => setTimeout(r, 1400));
+  if (!PREVIEW_CHECKOUT) return { ok: false, error: 'Gift card redemption is not connected yet.' };
+  await new Promise(r => setTimeout(r, 1200));
+  return { ok: true };
+}
+/** Crypto: upload the payment receipt for admin review. The plan activates after approval. */
+export async function submitCryptoReceipt(req: { plan: PaidPlan; period: Period; walletId: string; txHash?: string; receipt: File; currency: string }): Promise<Outcome> {
+  // TODO: upload req.receipt (multipart) with the other fields to your backend for admin review.
+  void req;
+  if (!PREVIEW_CHECKOUT) return { ok: false, error: 'Receipt upload is not connected yet.' };
+  await new Promise(r => setTimeout(r, 1500));
   return { ok: true };
 }
 export async function cancelSubscription(): Promise<Outcome> {
   // TODO: call your backend to cancel / schedule cancellation.
   if (!PREVIEW_CHECKOUT) return { ok: false, error: 'Plan management is not connected yet.' };
   return { ok: true };
-}
-/** Return a discount fraction (0.2 = 20%) or null when the code is invalid / unsupported. */
-export async function validatePromo(code: string): Promise<number | null> {
-  // TODO: validate on your backend.
-  void code; return null;
 }
