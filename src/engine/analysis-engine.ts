@@ -157,7 +157,10 @@ function dmi(candles: Candle[], period = 14) {
     plus.push(up > down && up > 0 ? up : 0);
     minus.push(down > up && down > 0 ? down : 0);
   }
-  let tr = mean(trs.slice(0, period)), p = mean(plus.slice(0, period)), m = mean(minus.slice(0, period));
+  // Wilder's DMI starts with sums, then applies the smoothed rolling update.
+  let tr = trs.slice(0, period).reduce((a, b) => a + b, 0);
+  let p = plus.slice(0, period).reduce((a, b) => a + b, 0);
+  let m = minus.slice(0, period).reduce((a, b) => a + b, 0);
   const current = () => {
     const plusDi = tr > 0 ? 100 * p / tr : 0;
     const minusDi = tr > 0 ? 100 * m / tr : 0;
@@ -392,6 +395,12 @@ export function buildAnalysisEvidence(args: {
   const context = args.contexts.map(x => summarizeTimeframe(x.candles, x.tf, x.relation, now))
     .filter((x): x is TimeframeContext => x !== null);
   const higher = context.filter(x => x.relation === 'higher');
+  const requiredHigher: Record<EngineTF, EngineTF[]> = {
+    '15m': ['1h', '4h'], '1h': ['4h', '1d'], '4h': ['1d'], '1d': [],
+  };
+  if (requiredHigher[timeframe].length && !higher.length) {
+    reasons.push('Higher-timeframe candles could not be loaded; directional confirmation is unavailable.');
+  }
   const bullishHigher = higher.filter(x => x.bias === 'bullish').length;
   const bearishHigher = higher.filter(x => x.bias === 'bearish').length;
   const higherAligned = bullishHigher > 0 && bearishHigher === 0;
@@ -479,7 +488,12 @@ export function buildAnalysisEvidence(args: {
         { label: 'ADX / DMI (14)', detail: `ADX ${adxValue.toFixed(1)} · +DI ${(dmiValue.plusDi ?? 0).toFixed(1)} / -DI ${(dmiValue.minusDi ?? 0).toFixed(1)}`, verdict: dmiBull ? 'up' : dmiBear ? 'down' : 'flat' },
         { label: 'Bollinger (20,2)', detail: `%B ${bb.percentB.toFixed(2)} · width ${bb.bandwidthPct.toFixed(2)}%`, verdict: bb.percentB > 0.85 ? 'up' : bb.percentB < 0.15 ? 'down' : 'flat' },
         { label: 'Stochastic (14,3)', detail: `K ${stoch.k.toFixed(1)} / D ${stoch.d.toFixed(1)}`, verdict: stoch.k > stoch.d && stoch.k < 80 ? 'up' : stoch.k < stoch.d && stoch.k > 20 ? 'down' : 'flat' },
-        ...(volumeAvailable ? [{ label: 'Volume vs 20-bar average', detail: relativeVolume === null ? 'Unavailable' : `${relativeVolume.toFixed(2)}× average`, verdict: volumeConfirm ? 'up' as const : 'flat' as const }] : []),
+        ...(volumeAvailable ? [{
+          label: 'Volume vs 20-bar average',
+          detail: relativeVolume === null ? 'Unavailable' : `${relativeVolume.toFixed(2)}× average`,
+          verdict: volumeConfirm && tail(candles).c > tail(candles).o ? 'up' as const
+            : volumeConfirm && tail(candles).c < tail(candles).o ? 'down' as const : 'flat' as const,
+        }] : []),
       ],
     },
     structure: {
