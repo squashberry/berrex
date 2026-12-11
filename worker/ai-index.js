@@ -92,7 +92,7 @@ export default {
 
     const task = input.task === "trade-analysis" ? "trade-analysis" : "pair-insight";
     const symbol = String(input.symbol || "").slice(0, 20);
-    const price = Number(input.price);
+    const price = Number(task === "trade-analysis" ? input.evidence?.quote?.price : input.price);
     if (!symbol || !Number.isFinite(price) || price <= 0) {
       return json({ error: "A valid symbol and price are required" }, 400, origin);
     }
