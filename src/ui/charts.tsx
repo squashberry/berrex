@@ -119,6 +119,14 @@ export function AreaChart({ series, up = true, height = 230, onScrub, fmt, tone 
 export function CandleChart({ candles, digits, height = 280, live = true }: { candles: Candle[]; digits: number; height?: number; live?: boolean }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
+  if (!candles.length) {
+    return (
+      <div ref={ref} className="candle-chart chart-empty" style={{ height }} role="status">
+        <span className="chart-empty-spinner" />
+        <span>Loading chart data…</span>
+      </div>
+    );
+  }
   const axisW = 54, padT = 10, volH = 34, padB = 22;
   const count = Math.max(20, Math.min(candles.length, Math.floor((w - axisW) / 7.5)));
   const vis = candles.slice(-count);
