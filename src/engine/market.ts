@@ -14,6 +14,7 @@ export type Quote = {
   dir: 1 | -1 | 0;
   ts: number;
   live: boolean;
+  provider?: 'Yahoo Finance' | 'Biquote';
 };
 export type MarketStatus = 'loading' | 'live' | 'error';
 export type Market = {
@@ -30,6 +31,48 @@ export type TF = '1m' | '5m' | '15m' | '1h' | '4h' | '1d';
 const API = 'https://berrex-data.squashberrypay.workers.dev';
 const SNAPSHOT_URL = 'https://raw.githubusercontent.com/squashberry/berrex/market-data/quotes.json';
 const SHARED_SNAPSHOT_REFRESH_MS = 60 * 1000;
+const BIQUOTE_API = 'https://biquote.io/api';
+const BIQUOTE_HUB = 'https://biquote.io/hubs/tick';
+
+// Stream only the most-followed markets. All other instruments keep using
+// the shared Yahoo snapshot, so the browser opens just one upstream socket.
+const BIQUOTE_TO_APP: Record<string, string> = {
+  EURUSD: 'EUR/USD',
+  GBPUSD: 'GBP/USD',
+  USDJPY: 'USD/JPY',
+  AUDUSD: 'AUD/USD',
+  USDCAD: 'USD/CAD',
+  USDCHF: 'USD/CHF',
+  NZDUSD: 'NZD/USD',
+  EURGBP: 'EUR/GBP',
+  EURJPY: 'EUR/JPY',
+  GBPJPY: 'GBP/JPY',
+  XAUUSD: 'XAU/USD',
+  XAGUSD: 'XAG/USD',
+  BTCUSD: 'BTC/USD',
+  ETHUSD: 'ETH/USD',
+  SOLUSD: 'SOL/USD',
+};
+const BIQUOTE_SYMBOLS = Object.keys(BIQUOTE_TO_APP);
+
+type SignalRConnection = {
+  on(eventName: string, callback: (payload: any) => void): void;
+  onreconnecting(callback: (error?: Error) => void): void;
+  onreconnected(callback: (connectionId?: string) => void): void;
+  onclose(callback: (error?: Error) => void): void;
+  start(): Promise<void>;
+  invoke(methodName: string, ...args: any[]): Promise<any>;
+};
+type SignalRBuilder = {
+  withUrl(url: string): SignalRBuilder;
+  withAutomaticReconnect(): SignalRBuilder;
+  build(): SignalRConnection;
+};
+type SignalRGlobal = { HubConnectionBuilder: new () => SignalRBuilder };
+
+declare global {
+  interface Window { signalR?: SignalRGlobal; }
+}
 const TF_MS: Record<TF, number> = { '1m': 60000, '5m': 300000, '15m': 900000, '1h': 3600000, '4h': 14400000, '1d': 86400000 };
 const listeners = new Set<() => void>();
 const candleCache = new Map<string, Candle[]>();
@@ -37,6 +80,10 @@ const candleRequests = new Map<string, Promise<Candle[]>>();
 const candleRetryAt = new Map<string, number>();
 const quoteBatchRequests = new Map<string, Promise<void>>();
 let lastSnapshotFetchAt = 0;
+let biquoteConnection: SignalRConnection | null = null;
+let biquoteConnecting: Promise<void> | null = null;
+let biquoteRetryTimer = 0;
+let biquoteConnected = false;
 
 function initialQuote(i: (typeof INSTRUMENTS)[number]): Quote {
   return {
@@ -96,6 +143,9 @@ function acceptQuoteResponse(body: any) {
     const price = Number(row.price);
     if (!instrument || !Number.isFinite(price) || price <= 0) continue;
     const previous = snapshot.quotes[sym];
+    const quoteTs = Number(row.ts) || Number(body.asOf) || Date.now();
+    // Never let a delayed shared snapshot roll a streamed quote backwards.
+    if (previous.provider === 'Biquote' && previous.ts >= quoteTs) continue;
     const open24 = Number(row.open24 ?? row.previousClose) || price;
     const change = Number.isFinite(Number(row.change)) ? Number(row.change) : (price / open24 - 1) * 100;
     const spark = Array.isArray(row.spark)
@@ -110,7 +160,7 @@ function acceptQuoteResponse(body: any) {
       low24: Number(row.low24) > 0 ? Number(row.low24) : price,
       spark: spark.length ? spark : [price],
       dir: previous.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
-      ts: Number(row.ts) || Number(body.asOf) || Date.now(), live: true,
+      ts: quoteTs, live: true, provider: 'Yahoo Finance',
     };
     next[sym] = quote;
     updateCachedCandles(sym, quote);
@@ -118,12 +168,177 @@ function acceptQuoteResponse(body: any) {
   }
   if (!received) throw new Error('No supported instruments were returned by the market provider.');
   const failures = Array.isArray(body.failures) ? body.failures.length : 0;
+  const hasBiquote = Object.values(next).some(q => q.provider === 'Biquote');
   snapshot = {
-    quotes: next, tick: snapshot.tick + 1, ts: Number(body.asOf) || Date.now(),
-    status: 'live', provider: body.source || 'Yahoo Finance',
+    quotes: next, tick: snapshot.tick + 1, ts: Math.max(Number(body.asOf) || Date.now(), snapshot.ts || 0),
+    status: 'live', provider: hasBiquote ? 'Biquote live + Yahoo Finance fallback' : (body.source || 'Yahoo Finance'),
     error: failures ? `${failures} instrument(s) were not returned by the provider.` : undefined,
   };
   emit();
+}
+
+function parseBiquoteTimestamp(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value > 1e12 ? value : value > 1e9 ? value * 1000 : 0;
+  }
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+    const numeric = Number(value);
+    if (Number.isFinite(numeric)) return numeric > 1e12 ? numeric : numeric > 1e9 ? numeric * 1000 : 0;
+  }
+  return 0;
+}
+
+function applyBiquoteTick(row: any): boolean {
+  const providerSymbol = String(row?.symbol || row?.name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const sym = BIQUOTE_TO_APP[providerSymbol];
+  if (!sym || row?.stale === true) return false;
+
+  const ageSeconds = Number(row?.quoteAgeSeconds);
+  if (Number.isFinite(ageSeconds) && ageSeconds > 120) return false;
+
+  const bidValue = Number(row?.bid);
+  const askValue = Number(row?.ask);
+  const midValue = Number(row?.mid);
+  const price = midValue > 0 ? midValue
+    : bidValue > 0 && askValue > 0 ? (bidValue + askValue) / 2
+    : Number(row?.price);
+  if (!Number.isFinite(price) || price <= 0) return false;
+
+  const ts = parseBiquoteTimestamp(row?.timestamp ?? row?.ts ?? row?.lastQuoteAt);
+  if (ts && Date.now() - ts > 5 * 60 * 1000) return false;
+
+  const previous = snapshot.quotes[sym];
+  if (previous.provider === 'Biquote' && ts && ts < previous.ts) return false;
+
+  const reportedChange = row?.dayDiffPercent !== undefined && row?.dayDiffPercent !== null
+    ? Number(row.dayDiffPercent) : NaN;
+  const suppliedOpen = Number(row?.open24 ?? row?.dayOpen);
+  const open24 = suppliedOpen > 0 ? suppliedOpen
+    : Number.isFinite(reportedChange) && 1 + reportedChange / 100 > 0
+      ? price / (1 + reportedChange / 100)
+      : previous.open24 > 0 ? previous.open24 : price;
+  const change = Number.isFinite(reportedChange) ? reportedChange : (price / open24 - 1) * 100;
+  const suppliedHigh = Number(row?.high24 ?? row?.high);
+  const suppliedLow = Number(row?.low24 ?? row?.low);
+  const high24 = suppliedHigh > 0 ? suppliedHigh : Math.max(previous.high24 || price, price);
+  const low24 = suppliedLow > 0 ? suppliedLow : previous.low24 > 0 ? Math.min(previous.low24, price) : price;
+  const bid = bidValue > 0 ? bidValue : price;
+  const ask = askValue > 0 ? askValue : price;
+  const spark = previous.spark.length && previous.price === price
+    ? previous.spark : [...previous.spark, price].slice(-60);
+
+  const quote = {
+    ...previous, sym, price, bid, ask, open24, change, high24, low24, spark,
+    dir: previous.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) as 1 | -1 | 0 : 0,
+    ts: ts || Date.now(), live: true, provider: 'Biquote' as const,
+  };
+  snapshot = {
+    ...snapshot,
+    quotes: { ...snapshot.quotes, [sym]: quote },
+    tick: snapshot.tick + 1,
+    ts: Math.max(snapshot.ts || 0, quote.ts),
+    status: 'live',
+    provider: 'Biquote live + Yahoo Finance fallback',
+    error: undefined,
+  };
+  updateCachedCandles(sym, quote);
+  emit();
+  return true;
+}
+
+function extractBiquoteRows(body: any): any[] {
+  if (Array.isArray(body)) return body;
+  for (const key of ['quotes', 'items', 'ticks', 'data']) {
+    const value = body?.[key];
+    if (Array.isArray(value)) return value;
+    if (value && typeof value === 'object') {
+      if (value.symbol) return [value];
+      return Object.entries(value).map(([symbol, row]: [string, any]) =>
+        row && typeof row === 'object' ? { symbol, ...row } : null
+      ).filter(Boolean);
+    }
+  }
+  if (body && typeof body === 'object' && body.symbol) return [body];
+  return [];
+}
+
+async function seedBiquotePrices() {
+  try {
+    const url = new URL(BIQUOTE_API + '/latest');
+    BIQUOTE_SYMBOLS.forEach(symbol => url.searchParams.append('symbols', symbol));
+    const response = await fetch(url.toString(), {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!response.ok) return;
+    const body = await response.json();
+    extractBiquoteRows(body).forEach(applyBiquoteTick);
+  } catch {
+    // The Yahoo snapshot remains available when the provider's REST seed is unavailable.
+  }
+}
+
+function scheduleBiquoteReconnect(delay = 10000) {
+  if (typeof window === 'undefined' || document.hidden || biquoteRetryTimer) return;
+  biquoteRetryTimer = window.setTimeout(() => {
+    biquoteRetryTimer = 0;
+    void startBiquoteStream();
+  }, delay);
+}
+
+async function startBiquoteStream(): Promise<void> {
+  if (typeof window === 'undefined' || document.hidden || biquoteConnection || biquoteConnecting) return;
+  const signalR = window.signalR;
+  if (!signalR?.HubConnectionBuilder) {
+    scheduleBiquoteReconnect(4000);
+    return;
+  }
+
+  const connection = new signalR.HubConnectionBuilder()
+    .withUrl(BIQUOTE_HUB)
+    .withAutomaticReconnect()
+    .build();
+  biquoteConnection = connection;
+
+  connection.on('ReceiveTick', (payload: any) => {
+    if (Array.isArray(payload)) payload.forEach(applyBiquoteTick);
+    else applyBiquoteTick(payload);
+  });
+  connection.onreconnecting(() => {
+    biquoteConnected = false;
+  });
+  connection.onreconnected(async () => {
+    try {
+      await connection.invoke('Subscribe', BIQUOTE_SYMBOLS);
+      biquoteConnected = true;
+      await seedBiquotePrices();
+    } catch {
+      biquoteConnected = false;
+    }
+  });
+  connection.onclose(() => {
+    if (biquoteConnection === connection) biquoteConnection = null;
+    biquoteConnected = false;
+    scheduleBiquoteReconnect();
+  });
+
+  const task = (async () => {
+    try {
+      await connection.start();
+      await connection.invoke('Subscribe', BIQUOTE_SYMBOLS);
+      biquoteConnected = true;
+      await seedBiquotePrices();
+    } catch {
+      if (biquoteConnection === connection) biquoteConnection = null;
+      biquoteConnected = false;
+      scheduleBiquoteReconnect();
+    }
+  })();
+  biquoteConnecting = task;
+  try { await task; }
+  finally { if (biquoteConnecting === task) biquoteConnecting = null; }
 }
 
 async function requestQuoteBatch(_symbols?: string[], force = false): Promise<void> {
@@ -180,11 +395,15 @@ function startMarketFeed() {
   if (started || typeof window === 'undefined') return;
   started = true;
   void refreshQuotes();
+  void startBiquoteStream();
   window.setInterval(() => {
     if (!document.hidden && Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
   }, 15000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
+    if (!document.hidden) {
+      if (Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
+      void startBiquoteStream();
+    }
   });
 }
 startMarketFeed();
