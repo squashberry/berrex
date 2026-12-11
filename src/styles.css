@@ -74,7 +74,7 @@ b { font-weight: 800; }
 .page.leaving { animation: pageOut .3s cubic-bezier(.5, 0, .9, .4) forwards; pointer-events: none; }
 @keyframes pageIn { from { transform: translateX(100%); } }
 @keyframes pageOut { to { transform: translateX(100%); opacity: .6; } }
-.page-scroll { height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 16px 132px; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.page-scroll { height: 100%; overflow-y: auto; overflow-x: hidden; padding: 0 16px 132px; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .page-scroll::-webkit-scrollbar { display: none; }
 .page .page-scroll { padding-bottom: 40px; } .page .page-scroll.with-bar { padding-bottom: 110px; }
 .page-scroll > * + * { margin-top: 14px; }
