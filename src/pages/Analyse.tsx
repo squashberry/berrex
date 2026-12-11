@@ -140,18 +140,18 @@ export function Analyse({ params }: { params: { sym?: string } }) {
       {live && <Result r={res!} now={now} expired={expired} onRerun={run} />}
 
       <p className="fine">AI output can be wrong. Educational only, not investment advice.</p>
-      {phase !== 'running' && <div className="action-bar ai-bar">
+      <div className="action-bar ai-bar">
         {act ? (
           <>
             <button className={`act ${act}`} onClick={openDemo}><Icon name={act === 'buy' ? 'up' : 'down'} size={20} sw={3} /><span>{act === 'buy' ? 'Buy now' : 'Sell now'}<small>in demo, levels set</small></span></button>
             <button className="act alt" onClick={run}><Icon name="refresh" size={19} sw={2.4} /><span>Re-analyse</span></button>
           </>
         ) : (
-          <button className="act ai" style={{ gridColumn: '1 / -1' }} onClick={run}>
+          <button className="act ai" style={{ gridColumn: '1 / -1' }} onClick={run} disabled={phase === 'running'}>
             <Icon name={phase === 'done' ? 'refresh' : 'sparkle'} size={20} sw={2.4} /><span>{expired ? 'Signal expired · Re-analyse' : label}</span>
           </button>
         )}
-      </div>}
+      </div>
     </div>
   );
 }
