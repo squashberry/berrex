@@ -132,13 +132,77 @@ export const yearlySavePct = (id: Exclude<PlanId, 'free'>) => Math.round((1 - PL
 export const perMonth = (id: Exclude<PlanId, 'free'>, p: Period, cur: string) => (p === 'yearly' ? priceIn(PLANS[id].usd.yearly / 12, cur) : planPrice(id, 'monthly', cur));
 
 /* ───── current subscription ───── */
-export type Sub = { plan: PlanId; period: Period; since: number };
-export const usePlan = (): PlanId => (settings.use().sub?.plan ?? 'free');
+export type Sub = { plan: PlanId; period: Period; since: number; expiresAt?: number; source?: 'giftcard' };
+export const currentPlan = (): PlanId => {
+  const sub = settings.get().sub;
+  return sub?.expiresAt && sub.expiresAt <= Date.now() ? 'free' : sub?.plan ?? 'free';
+};
+export const usePlan = (): PlanId => {
+  const sub = settings.use().sub;
+  return sub?.expiresAt && sub.expiresAt <= Date.now() ? 'free' : sub?.plan ?? 'free';
+};
 export type Pending = { plan: Exclude<PlanId, 'free'>; period: Period; at: number; method: 'crypto' };
 
 /* ───── payment config (admin provides these) ───── */
-/** Where users buy BerreX gift cards. Admin: replace this URL. */
-export const GIFT_CARD_SHOP_URL = 'https://admin-will-provide-url';
+/** The B Giftcard is sold through Game4Gambia's existing paid checkout. */
+export const GIFT_CARD_SHOP_URL = 'https://game4gambia.pages.dev/#/games/berrex';
+const G4G_SUPABASE_URL = 'https://thcxylgigshrcqthsdat.supabase.co';
+const G4G_PUBLISHABLE_KEY = 'sb_publishable_fVYwlr6P-VpN2lUXoXj60A_pKLfFJLX';
+const G4G_GIFTCARD_ENDPOINT = G4G_SUPABASE_URL + '/functions/v1/g4g-berrex-giftcard';
+
+function getInstallationId(): string {
+  const saved = settings.get().installationId;
+  if (saved && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(saved)) return saved;
+  const id = typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : (() => {
+        const b = crypto.getRandomValues(new Uint8Array(16));
+        b[6] = (b[6] & 0x0f) | 0x40;
+        b[8] = (b[8] & 0x3f) | 0x80;
+        const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+        return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+      })();
+  settings.set({ installationId: id });
+  return id;
+}
+
+async function giftCardRequest(body: Record<string, unknown>) {
+  const response = await fetch(G4G_GIFTCARD_ENDPOINT, {
+    method: 'POST',
+    headers: { apikey: G4G_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.ok) {
+    throw new Error(String(result?.message || result?.error || 'Gift-card service is unavailable.'));
+  }
+  return result;
+}
+
+export async function syncGiftCardSubscription(): Promise<void> {
+  try {
+    const result = await giftCardRequest({ action: 'status', installationId: getInstallationId() });
+    const remote = result.subscription;
+    const local = settings.get().sub;
+    if (remote && ['pro', 'plus'].includes(remote.plan) && ['monthly', 'yearly'].includes(remote.period)) {
+      settings.set({
+        sub: {
+          plan: remote.plan,
+          period: remote.period,
+          since: Number(remote.startsAt),
+          expiresAt: Number(remote.expiresAt),
+          source: 'giftcard',
+        },
+        pending: undefined,
+      });
+    } else if (local?.source === 'giftcard') {
+      settings.set({ sub: undefined });
+    }
+  } catch {
+    // Keep the last verified local entitlement during a temporary connection failure.
+    // currentPlan() still stops using an entitlement at its stored expiry.
+  }
+}
 export type Wallet = { id: string; coin: string; network: string; address: string; memo?: string };
 /** Admin: replace these placeholders with real wallet addresses. */
 export const CRYPTO_WALLETS: Wallet[] = [
@@ -154,16 +218,37 @@ export const MAX_RECEIPT_MB = 5;
 /* ───── backend seams ───── */
 /** Set true only to preview the success flows locally. It grants nothing real. */
 export const PREVIEW_CHECKOUT = false;
-export type Outcome = { ok: true } | { ok: false; error: string };
+export type Outcome = { ok: true; subscription?: Sub } | { ok: false; error: string };
 export type PaidPlan = Exclude<PlanId, 'free'>;
 
-/** Instant: redeem a BerreX gift card code for the chosen plan. */
+/** Redeem a B Giftcard against the Game4Gambia server; the server is authoritative. */
 export async function redeemGiftCard(req: { code: string; plan: PaidPlan; period: Period }): Promise<Outcome> {
-  // TODO: POST the code to your backend; it should verify, mark it used and activate the plan.
-  void req;
-  if (!PREVIEW_CHECKOUT) return { ok: false, error: 'Gift card redemption is not connected yet.' };
-  await new Promise(r => setTimeout(r, 1200));
-  return { ok: true };
+  try {
+    const result = await giftCardRequest({
+      action: 'redeem',
+      code: req.code,
+      plan: req.plan,
+      period: req.period,
+      installationId: getInstallationId(),
+    });
+    const remote = result.subscription;
+    if (!remote || remote.plan !== req.plan || remote.period !== req.period
+        || !Number.isFinite(Number(remote.expiresAt)) || Number(remote.expiresAt) <= Date.now()) {
+      return { ok: false, error: 'The server did not return a valid active subscription.' };
+    }
+    return {
+      ok: true,
+      subscription: {
+        plan: remote.plan,
+        period: remote.period,
+        since: Number(remote.startsAt),
+        expiresAt: Number(remote.expiresAt),
+        source: 'giftcard',
+      },
+    };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Gift-card redemption failed.' };
+  }
 }
 /** Crypto: upload the payment receipt for admin review. The plan activates after approval. */
 export async function submitCryptoReceipt(req: { plan: PaidPlan; period: Period; walletId: string; txHash?: string; receipt: File; currency: string }): Promise<Outcome> {
