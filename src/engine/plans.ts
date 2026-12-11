@@ -62,7 +62,7 @@ export const FAQ: { q: string; a: string }[] = [
   { q: 'How does billing work?', a: 'Choose monthly or yearly. You see the exact price and total before you confirm.' },
   { q: 'Can I switch or cancel?', a: 'Yes. Open this screen any time to change your plan or cancel.' },
   { q: 'Why do prices show in my currency?', a: 'We show your local currency for reference. The final amount is confirmed at checkout.' },
-  { q: 'How do I pay?', a: 'Redeem a BerreX gift card for instant activation, or pay with crypto and upload your receipt for review.' },
+  { q: 'How do I pay?', a: 'Buy a B Giftcard from Game4Gambia, then enter its code here for instant activation.' },
 ];
 
 /* ───── currency ───── */
