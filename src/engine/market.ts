@@ -544,7 +544,8 @@ export function getCandles(sym: string, tf: TF, count = 90): Candle[] {
 export async function loadCandles(sym: string, tf: TF, count = 120): Promise<Candle[]> {
   const key = `${sym}|${tf}`;
   const cached = candleCache.get(key);
-  if (cached && cached.length >= Math.min(count, 30)) return cached.slice(-count);
+  // AI requests 120+ bars; a short chart cache must not masquerade as full history.
+  if (cached && cached.length >= count) return cached.slice(-count);
   const pending = candleRequests.get(key);
   if (pending) return pending;
   if ((candleRetryAt.get(key) ?? 0) > Date.now()) return cached?.slice(-count) ?? [];
