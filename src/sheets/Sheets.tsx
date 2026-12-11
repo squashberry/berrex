@@ -89,7 +89,7 @@ export function AlertSheet({ params, close }: P) {
   const i = BY_SYM[sym];
   const q = market.get().quotes[sym];
   const [cond, setCond] = useState<'above' | 'below'>(existing?.cond ?? 'above');
-  const [price, setPrice] = useState<number>(existing?.price ?? Number((q.price * 1.005).toFixed(i.digits)));
+  const [price, setPrice] = useState<number>(existing?.price ?? params.price ?? Number((q.price * 1.005).toFixed(i.digits)));
   const [note, setNote] = useState(existing?.note ?? '');
   const changeSym = (s: string) => { setSym(s); const x = market.get().quotes[s]; setPrice(Number((x.price * (cond === 'above' ? 1.005 : 0.995)).toFixed(BY_SYM[s].digits))); };
   const dist = (price / q.price - 1) * 100;

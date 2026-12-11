@@ -39,6 +39,7 @@ export function PriceChart({ sym, demo = false }: { sym: string; demo?: boolean 
       <div className="chart-bar">
         <Segmented compact value={mode} onChange={setMode} options={[{ id: 'line', label: <Icon name="line" size={17} sw={2.2} /> }, { id: 'candles', label: <Icon name="candle" size={17} sw={2.2} /> }]} />
         <small className={up ? 'up' : 'down'}>{mode === 'line' ? `${pct((q.price / first - 1) * 100)} in ${range}` : `${i.cat === 'forex' ? 'Pip' : 'Tick'} ${i.pip}`}</small>
+        <button className="pill-btn dark" onClick={() => nav.push('chart', { sym })}><Icon name="candle" size={14} sw={2.4} /> Full chart</button>
       </div>
       {mode === 'line' ? (
         <>

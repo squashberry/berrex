@@ -127,7 +127,7 @@ export function CandleChart({ candles, digits, height = 280, live = true }: { ca
   const step = (w - axisW) / vis.length;
   const bw = Math.max(3, Math.min(11, step * 0.62));
   const y = (v: number) => padT + (1 - (v - lo) / r) * plotH;
-  const vmax = Math.max(...vis.map(c => c.v));
+  const vmax = Math.max(...vis.map(c => c.v), 0) || 1;
   const last = vis[vis.length - 1];
   const cur = hover !== null ? vis[hover] : last;
   const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
