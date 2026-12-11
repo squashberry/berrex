@@ -321,6 +321,7 @@ export function CurrencySheet({ close }: { params: any; close: () => void }) {
 
 /* ───────── Teasers used around the app ───────── */
 export function UpgradeCard({ plan = 'plus', title, text, icon = 'sparkle' }: { plan?: Paid; title: string; text: string; icon?: IconName }) {
+  settings.use();
   const sub = currentPlan();
   if (sub === 'plus' || (sub === 'pro' && plan === 'pro')) return null;
   return (
@@ -332,6 +333,7 @@ export function UpgradeCard({ plan = 'plus', title, text, icon = 'sparkle' }: { 
   );
 }
 export function PlanChip() {
+  settings.use();
   const p = currentPlan();
   if (p === 'free') return null;
   return <em className={`plan-chip ${p}`}>{PLANS[p].name.toUpperCase()}</em>;
