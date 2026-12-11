@@ -363,18 +363,45 @@ function aggregateCandles(rows, bucketMs) {
   }
   return out;
 }
-async function candlesHandler(url, origin) {
+async function candlesHandler(url, origin, ctx) {
   const requested = url.searchParams.get("symbol") || "EUR/USD";
   const ticker = MARKET_SYMBOLS[requested] || requested;
   if (!/^[A-Za-z0-9^=._-]{1,24}$/.test(ticker)) return json({ error: "Invalid symbol" }, 400, origin);
   const timeframe = url.searchParams.get("timeframe") || "1h";
   const count = Math.max(20, Math.min(400, Number(url.searchParams.get("count")) || 120));
+
+  // Request only enough history for the chart's 400-bar ceiling. The old
+  // 730-day hourly and 10-year daily requests made phone chart loads slow.
   const configs = {
-    "1m": ["7d", "1m"], "5m": ["60d", "5m"], "15m": ["60d", "15m"],
-    "1h": ["730d", "1h"], "4h": ["730d", "1h"], "1d": ["10y", "1d"]
+    "1m": ["7d", "1m"],
+    "5m": ["14d", "5m"],
+    "15m": ["30d", "15m"],
+    "1h": ["180d", "1h"],
+    "4h": ["365d", "1h"],
+    "1d": ["2y", "1d"]
   };
   const config = configs[timeframe];
   if (!config) return json({ error: "Unsupported timeframe" }, 400, origin);
+
+  // Share identical history requests at Cloudflare's edge for one minute.
+  const cacheUrl = new URL(url.pathname + url.search, url.origin);
+  const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
+  let edgeCache = null;
+  try {
+    if (typeof caches !== "undefined" && caches.default) {
+      edgeCache = caches.default;
+      const cached = await edgeCache.match(cacheKey);
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set("Access-Control-Allow-Origin", origin || ALLOWED_ORIGIN);
+        headers.set("Vary", "Origin");
+        return new Response(cached.body, { status: cached.status, statusText: cached.statusText, headers });
+      }
+    }
+  } catch (_) {
+    edgeCache = null;
+  }
+
   const result = await yahooChart(ticker, config[0], config[1]);
   const q = result.indicators && result.indicators.quote && result.indicators.quote[0] || {};
   const timestamps = result.timestamp || [];
@@ -389,7 +416,11 @@ async function candlesHandler(url, origin) {
   const grouped = timeframe === "4h" ? aggregateCandles(rows, 4 * 60 * 60 * 1000) : rows;
   const candles = grouped.slice(-count);
   if (!candles.length) return json({ error: "No historical candles returned for " + requested }, 404, origin);
-  return json({ source: "Yahoo Finance", symbol: requested, timeframe, asOf: Date.now(), candles }, 200, origin, 60);
+  const response = json({ source: "Yahoo Finance", symbol: requested, timeframe, asOf: Date.now(), candles }, 200, origin, 60);
+  if (edgeCache) {
+    try { ctx?.waitUntil(edgeCache.put(cacheKey, response.clone())); } catch (_) { /* isolate cache remains available */ }
+  }
+  return response;
 }
 function xmlDecode(input) {
   return String(input || "")
@@ -466,7 +497,7 @@ export default {
     try {
       if (url.pathname === "/" || url.pathname === "/health") return json({ ok: true, service: "berrex-data", provider: "Yahoo Finance", instruments: Object.keys(MARKET_SYMBOLS).length, coreInstruments: CORE_SYMBOLS.length, maxQuoteBatch: MAX_QUOTE_BATCH, news: "ForexLive", calendar: "ShowMyTrades" }, 200, origin, 30);
       if (url.pathname === "/quotes") return await quotesHandler(url, origin, ctx);
-      if (url.pathname === "/candles") return await candlesHandler(url, origin);
+      if (url.pathname === "/candles") return await candlesHandler(url, origin, ctx);
       if (url.pathname === "/news") return await newsHandler(origin);
       if (url.pathname === "/calendar") return await calendarHandler(origin);
       return json({ error: "Not found" }, 404, origin);
