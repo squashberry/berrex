@@ -27,8 +27,9 @@ export type Settings = {
   lessons: string[];
   brokerUrl: string;
   lastTip: number;
+  installationId?: string;
   pending?: { plan: 'pro' | 'plus'; period: 'monthly' | 'yearly'; at: number; method: 'crypto' };
-  sub?: { plan: 'free' | 'pro' | 'plus'; period: 'monthly' | 'yearly'; since: number };
+  sub?: { plan: 'free' | 'pro' | 'plus'; period: 'monthly' | 'yearly'; since: number; expiresAt?: number; source?: 'giftcard' };
 };
 
 export const settings = createStore<Settings>('settings', {
