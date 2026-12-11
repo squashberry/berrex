@@ -169,8 +169,9 @@ function acceptQuoteResponse(body: any) {
     if (!instrument || !Number.isFinite(price) || price <= 0) continue;
     const previous = snapshot.quotes[sym];
     const quoteTs = Number(row.ts) || Number(body.asOf) || Date.now();
-    // Never let a delayed shared snapshot roll a streamed quote backwards.
-    if (previous.provider === 'Biquote' && previous.ts >= quoteTs) continue;
+    // A fresh Biquote quote wins over the periodic snapshot even if the
+    // snapshot batch timestamp is later than the upstream tick timestamp.
+    if (previous.provider === 'Biquote' && Date.now() - previous.ts < 5 * 60 * 1000) continue;
     const open24 = Number(row.open24 ?? row.previousClose) || price;
     const change = Number.isFinite(Number(row.change)) ? Number(row.change) : (price / open24 - 1) * 100;
     const spark = Array.isArray(row.spark)
