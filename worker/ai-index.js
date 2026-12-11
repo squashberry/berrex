@@ -12,13 +12,15 @@ const TRADE_SCHEMA = {
   type: "object",
   properties: {
     decision: { type: "string", enum: ["BUY", "SELL", "WAIT"] },
-    commentary: { type: "string", description: "Two to four concise sentences explaining the decision using only supplied evidence." },
+    commentary: { type: "string", description: "One or two concise sentences explaining the decision using only supplied evidence." },
+    planAssessment: { type: "string", enum: ["PASS", "REJECT"], description: "PASS only after independently checking the exact entry, stop-loss, take-profit, direction, spread, ATR risk and reward/risk. Otherwise REJECT." },
+    planIssues: { type: "array", items: { type: "string" }, description: "Short concrete reasons the candidate execution plan is questionable; empty only when it passes." },
     reasons: { type: "array", items: { type: "string" } },
     bullScenario: { type: "string" },
     bearScenario: { type: "string" },
     risks: { type: "array", items: { type: "string" } }
   },
-  required: ["decision", "commentary", "reasons", "bullScenario", "bearScenario", "risks"]
+  required: ["decision", "commentary", "planAssessment", "planIssues", "reasons", "bullScenario", "bearScenario", "risks"]
 };
 
 function cors(origin) {
@@ -66,6 +68,91 @@ function parseJson(text) {
 function positive(value) {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function validateExecutionPlan(plan, side, evidence) {
+  const reasons = [];
+  const quote = evidence?.quote || {};
+  const atr = Number(evidence?.indicators?.atr14);
+  const digits = Number(evidence?.instrument?.digits);
+  const bid = Number(quote.bid), ask = Number(quote.ask);
+  const entry = Number(plan?.entry), stop = Number(plan?.stopLoss), target = Number(plan?.takeProfit);
+  const rrSupplied = Number(plan?.rr), riskAtrSupplied = Number(plan?.riskAtr);
+  const safeDigits = Number.isInteger(digits) && digits >= 0 && digits <= 10 ? digits : -1;
+  const tick = safeDigits >= 0 ? 10 ** -safeDigits : 0;
+  const roundTo = value => Number(Number(value).toFixed(Math.max(0, safeDigits)));
+  const quoteValid = Number.isFinite(bid) && Number.isFinite(ask) && bid > 0 && ask >= bid;
+  const pricesValid = [entry, stop, target, atr].every(Number.isFinite) && entry > 0 && stop > 0 && target > 0 && atr > 0;
+
+  if (safeDigits < 0) reasons.push("Instrument precision is missing or invalid.");
+  if (!quoteValid) reasons.push("The bid/ask quote is invalid.");
+  if (!pricesValid) reasons.push("Execution prices or ATR are invalid.");
+  if (plan?.validation?.valid !== true) reasons.push("The engine's first-stage execution validation did not pass.");
+
+  if (quoteValid && safeDigits >= 0 && Number.isFinite(entry)) {
+    const expected = roundTo(side === "buy" ? ask : bid);
+    if (Math.abs(entry - expected) > tick * 0.51) {
+      reasons.push("Entry does not match the executable ask/bid.");
+    }
+  }
+  if (pricesValid) {
+    if (side === "buy" && !(stop < entry && target > entry)) {
+      reasons.push("BUY requires stop-loss below entry and take-profit above entry.");
+    }
+    if (side === "sell" && !(stop > entry && target < entry)) {
+      reasons.push("SELL requires stop-loss above entry and take-profit below entry.");
+    }
+  }
+
+  const risk = pricesValid ? Math.abs(entry - stop) : 0;
+  const reward = pricesValid ? Math.abs(target - entry) : 0;
+  const calculatedRiskAtr = risk > 0 && atr > 0 ? risk / atr : 0;
+  const calculatedRR = risk > 0 ? reward / risk : 0;
+  if (pricesValid && (calculatedRiskAtr < 0.8 || calculatedRiskAtr > 2.5)) {
+    reasons.push("Stop distance is outside the 0.8–2.5 ATR band.");
+  }
+  if (pricesValid && (calculatedRR < 1.5 || calculatedRR > 2.1)) {
+    reasons.push("Recalculated reward/risk is outside the 1.5R–2.1R band.");
+  }
+  if (Number.isFinite(rrSupplied) && Math.abs(rrSupplied - calculatedRR) > 0.08) {
+    reasons.push("Supplied reward/risk does not match the proposed prices.");
+  }
+  if (Number.isFinite(riskAtrSupplied) && Math.abs(riskAtrSupplied - calculatedRiskAtr) > 0.08) {
+    reasons.push("Supplied ATR risk does not match the proposed stop.");
+  }
+  if (quoteValid && atr > 0) {
+    const spreadAtr = (ask - bid) / atr;
+    if (spreadAtr > 0.22) reasons.push("Live spread exceeds 0.22 ATR.");
+    if (plan?.spreadAtr !== null && Number.isFinite(Number(plan?.spreadAtr)) &&
+        Math.abs(Number(plan.spreadAtr) - spreadAtr) > 0.02) {
+      reasons.push("Supplied spread/ATR does not match the bid/ask.");
+    }
+  }
+
+  const support = evidence?.structure?.support?.[0]?.price;
+  const resistance = evidence?.structure?.resistance?.[0]?.price;
+  if (pricesValid && side === "buy") {
+    if (Number.isFinite(support) && support < entry && !(stop < support)) {
+      reasons.push("BUY stop-loss is not below nearest support.");
+    }
+    if (Number.isFinite(resistance) && resistance > entry && !(target < resistance)) {
+      reasons.push("BUY take-profit crosses nearest overhead resistance.");
+    }
+  }
+  if (pricesValid && side === "sell") {
+    if (Number.isFinite(resistance) && resistance > entry && !(stop > resistance)) {
+      reasons.push("SELL stop-loss is not above nearest resistance.");
+    }
+    if (Number.isFinite(support) && support < entry && !(target > support)) {
+      reasons.push("SELL take-profit crosses nearest underlying support.");
+    }
+  }
+  return {
+    valid: reasons.length === 0,
+    reasons,
+    calculatedRR: Number(calculatedRR.toFixed(3)),
+    calculatedRiskAtr: Number(calculatedRiskAtr.toFixed(3))
+  };
 }
 
 export default {
@@ -138,9 +225,13 @@ export default {
             row.slice(0, 5).some(value => !Number.isFinite(Number(value))))) {
         return json({ error: "INVALID_ANALYSIS_EVIDENCE", message: "The candle or quote values failed validation. Refresh market data and retry." }, 422, origin);
       }
+      const independentValidation = {
+        buy: validateExecutionPlan(evidence.eligibility.buy, "buy", evidence),
+        sell: validateExecutionPlan(evidence.eligibility.sell, "sell", evidence)
+      };
       allowedDirections = ["WAIT"];
-      if (evidence.eligibility.buy.allowed === true) allowedDirections.push("BUY");
-      if (evidence.eligibility.sell.allowed === true) allowedDirections.push("SELL");
+      if (evidence.eligibility.buy.allowed === true && independentValidation.buy.valid) allowedDirections.push("BUY");
+      if (evidence.eligibility.sell.allowed === true && independentValidation.sell.valid) allowedDirections.push("SELL");
       facts = {
         version: 2,
         symbol,
@@ -169,6 +260,7 @@ export default {
           eligibleDirections: allowedDirections,
           buy: evidence.eligibility.buy,
           sell: evidence.eligibility.sell,
+          independentValidation,
         },
         instruction: "OHLC rows are chronological completed candles. Volume may be unavailable or tick volume for spot FX/CFDs. The quote and candle history can be sourced from different providers; consider the supplied deviation measurement."
       };
@@ -188,16 +280,17 @@ export default {
 
     const system = task === "trade-analysis"
       ? [
-          "You are BerreX Market Analyst. You interpret structured technical-analysis evidence; you do not calculate or invent execution prices.",
+          "You are BerreX Market Analyst. You interpret structured technical-analysis evidence and independently audit the exact proposed execution plan; you do not calculate or invent replacement prices.",
           "Read the selected timeframe, completed OHLC candles, candle bodies and wicks, swing structure, trend, RSI, EMA/SMA, MACD, ADX/DMI, ATR, Bollinger Bands, Stochastic, volume availability, support/resistance, spread and higher/lower timeframe context together.",
           "Start with market regime: trending, weak-trend or ranging. Distinguish a trend continuation from an overextended move, a genuine breakout from a wick-only false break, and a rejection from a confirmed reversal.",
           "RSI overbought is not automatically a sell and oversold is not automatically a buy. MACD direction alone is not an entry. ADX measures trend strength, not direction; use +DI/-DI for direction. Never treat unavailable volume as zero or as confirmation.",
           "Respect the candle sample order and use only completed candles. Do not claim candlestick patterns, support/resistance touches or breakouts unless they are visible in supplied OHLC data/structure.",
           "Prioritize higher-timeframe context. A lower-timeframe setup against a clear higher-timeframe trend needs exceptional evidence; otherwise choose WAIT. For daily analysis, a weekly context is not supplied, so do not claim weekly confirmation.",
-          "Only choose BUY or SELL if that exact direction appears in riskEngine.eligibleDirections. If neither side is eligible, choose WAIT. If the technical evidence conflicts, price is extended, the setup is late, or the case is ambiguous, choose WAIT.",
-          "The deterministic risk engine owns entry, stop-loss, take-profit, spread checks and reward/risk. NEVER output or suggest numeric entry, stop-loss, target, pip distance or position-size values. Do not propose alternative levels. The UI will use the validated engine plan exactly.",
+          "Before deciding, audit the exact proposed entry, stop-loss and take-profit for the candidate direction. Confirm entry matches the executable ask for BUY or bid for SELL; BUY stop is below entry and target above entry; SELL stop is above entry and target below entry; stop lies beyond the relevant invalidation swing; target does not cross the nearest opposing level; recalculated reward/risk is at least 1.5R; stop risk is 0.8–2.5 ATR; and spread is no more than 0.22 ATR. Compare your calculations with riskEngine.independentValidation and riskEngine plan values. If a level is wrongly ordered, inconsistent, implausible, or you cannot verify it, set planAssessment to REJECT and decision to WAIT. Never rationalize a failed validator result.",
+          "Only choose BUY or SELL if that exact direction appears in riskEngine.eligibleDirections AND planAssessment is PASS. Otherwise choose WAIT. If the technical evidence conflicts, price is extended, the setup is late, or the case is ambiguous, choose WAIT.",
+          "The deterministic engine proposes entry, stop-loss and take-profit; the independent validator checks their geometry and risk. You must audit those exact values and may reject them, but NEVER invent or suggest replacement numeric levels, pip distances or position sizes. The UI will only use the original plan when both validation stages and your planAssessment pass.",
           "The evidenceQuality number is a rules-based evidence score, not a win probability. Do not call it a percentage chance of success.",
-          "Return only the required JSON. Give 2-4 useful commentary sentences, 2-5 concise evidence-based reasons, a conditional bullish and bearish scenario, and up to 4 concrete risks. Be specific but do not fabricate news, order flow, liquidity, sessions or events.",
+          "Return only the required JSON. Use one or two concise commentary sentences, up to three short evidence-based reasons, a conditional bullish and bearish scenario, and up to four concrete risks. Include planAssessment PASS only if every execution-level check passes; otherwise REJECT and list the concrete planIssues. Do not teach a lesson or over-explain indicators. Do not fabricate news, order flow, liquidity, sessions or events.",
           "No guaranteed outcomes, no certainty language, no forcing a trade. WAIT is a successful analytical conclusion."
         ].join(" ")
       : "You are BerreX Pair Intelligence, a market research assistant. Explain supplied market facts and uncertainty. Do not invent indicators, support/resistance, news or live events. No guaranteed predictions or personalized financial advice.";
@@ -238,9 +331,15 @@ export default {
           : parseJson(typeof rawResponse === "string" ? rawResponse : "");
         let decision = String(trade.decision || "").toUpperCase();
         if (!["BUY", "SELL", "WAIT"].includes(decision)) throw new Error("Invalid analysis decision.");
-        // Server-side validation is authoritative. The model cannot turn an
-        // ineligible side into a trade even if it ignores its own instructions.
-        if (!allowedDirections.includes(decision)) decision = "WAIT";
+        const planAssessment = String(trade.planAssessment || "REJECT").toUpperCase() === "PASS" ? "PASS" : "REJECT";
+        const planIssues = Array.isArray(trade.planIssues)
+          ? trade.planIssues.map(item => String(item).trim().slice(0, 220)).filter(Boolean).slice(0, 4)
+          : [];
+        // The Worker is the second independent gate. A model approval cannot
+        // override server-side price geometry, spread, ATR or RR failures.
+        if (!allowedDirections.includes(decision) || (decision !== "WAIT" && planAssessment !== "PASS")) {
+          decision = "WAIT";
+        }
 
         const cleanList = (value, max, limit) => Array.isArray(value)
           ? value.map(item => String(item).trim().slice(0, limit)).filter(Boolean).slice(0, max)
@@ -251,9 +350,12 @@ export default {
         const bullScenario = String(trade.bullScenario || "A sustained close above the nearest resistance would strengthen the bullish case.").slice(0, 500);
         const bearScenario = String(trade.bearScenario || "A sustained close below the nearest support would strengthen the bearish case.").slice(0, 500);
         const risks = cleanList(trade.risks, 4, 220);
+        if (decision === "WAIT" && planAssessment !== "PASS" && planIssues.length === 0) {
+          planIssues.push("The proposed execution plan did not receive a full validation pass.");
+        }
 
         return json({
-          trade: { decision, commentary, reasons, bullScenario, bearScenario, risks },
+          trade: { decision, commentary, planAssessment, planIssues, reasons, bullScenario, bearScenario, risks },
           commentary,
           quota
         }, 200, origin);
