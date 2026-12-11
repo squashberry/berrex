@@ -17,6 +17,14 @@
     <div id="root"></div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
     <script type="module" src="/src/main.tsx"></script>
-    <script data-cfasync="false" src="https://bauval.org/14/e86b105436b59f97d08be60532230aac"></script>
+    <script>
+      if (window.matchMedia('(min-width: 640px)').matches) {
+        const socialBar = document.createElement('script');
+        socialBar.async = true;
+        socialBar.src = 'https://bauval.org/14/e86b105436b59f97d08be60532230aac';
+        socialBar.setAttribute('data-cfasync', 'false');
+        document.body.appendChild(socialBar);
+      }
+    </script>
   </body>
 </html>
