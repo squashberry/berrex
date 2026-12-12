@@ -809,7 +809,7 @@ function handleDerivMessage(message: any) {
     const symbols: string[] = [];
     for (const row of message.active_symbols) {
       const sym = addDerivInstrument(row);
-      if (sym) symbols.push(String(row.symbol));
+      if (sym) symbols.push(sym);
     }
     // The Deriv ticks schema takes one symbol per subscription request.
     // Multiplex all subscriptions over this single WebSocket connection.
