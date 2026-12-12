@@ -7,7 +7,8 @@ import { LogoMark, Wordmark } from './ui/Logo';
 import { PAGES, SHEETS, TABS } from './registry';
 import { Splash, Welcome } from './pages/Onboarding';
 import { AuthView } from './pages/Auth';
-import { auth, useIsGuest } from './store/auth';
+import { auth, useAuth, useIsGuest } from './store/auth';
+import { initializeAuth, onAuthStateChange } from './engine/auth';
 import { clock } from './lib/fmt';
 import { syncGiftCardSubscription } from './engine/plans';
 import { AdPopup } from './ui/AdPopup';
@@ -179,31 +180,64 @@ export default function App() {
   const n = useNav();
   const time = useNowClock();
   const [phase, setPhase] = useState<'splash' | 'welcome' | 'profile' | 'app'>('splash');
+  const [authReady, setAuthReady] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
+  const { user } = useAuth();
 
   useEffect(() => {
+    let active = true;
+    let stopListening = () => undefined;
+    try {
+      stopListening = onAuthStateChange((nextUser, event) => {
+        if (!active) return;
+        if (nextUser) auth.setUser(nextUser);
+        else if (event === 'SIGNED_OUT' || event === 'USER_DELETED') auth.clear();
+      });
+    } catch {
+      // Missing BerreX project variables are surfaced by the auth form.
+    }
+    void initializeAuth()
+      .then(restored => { if (active) { if (restored) auth.setUser(restored); setAuthReady(true); } })
+      .catch(() => { if (active) setAuthReady(true); });
+    return () => { active = false; stopListening(); };
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !user) return;
     void syncGiftCardSubscription();
     const onVisible = () => {
       if (document.visibilityState === 'visible') void syncGiftCardSubscription();
     };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [authReady, user?.id]);
+
+  useEffect(() => {
     const expiryCheck = window.setInterval(() => {
       const sub = settings.get().sub;
       if (sub?.source === 'giftcard' && sub.expiresAt && sub.expiresAt <= Date.now()) {
         settings.set({ sub: undefined });
       }
     }, 30000);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.clearInterval(expiryCheck);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
+    return () => window.clearInterval(expiryCheck);
   }, []);
+
+  useEffect(() => {
+    if (!splashDone || !authReady) return;
+    if (user) {
+      settings.set({ onboarded: true });
+      setPhase('app');
+    } else {
+      setPhase(s.onboarded ? 'app' : 'welcome');
+    }
+  }, [splashDone, authReady, user?.id, s.onboarded]);
 
   useEffect(() => {
     document.documentElement.dataset.mode = n.mode;
     try { localStorage.setItem('berrex2:haptics', String(s.haptics)); } catch { /* ignore */ }
   }, [n.mode, s.haptics]);
 
-  const afterSplash = () => setPhase(s.onboarded ? 'app' : 'welcome');
+  const afterSplash = () => setSplashDone(true);
 
   return (
     <div className="stage" data-mode={n.mode}>
