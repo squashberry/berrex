@@ -1,5 +1,4 @@
-import type { AuthChangeEvent, User } from '@supabase/supabase-js';
-import { authRedirectUrl, requireSupabase, supabase, supabaseConfigured } from '../lib/supabase';
+import { authClient, isBerreXAuthOrigin } from "../lib/auth-client";
 
 export const PREVIEW_AUTH = false;
 
@@ -10,62 +9,109 @@ export type AuthUser = {
   avatar?: number;
 };
 
-function toAuthUser(user: User): AuthUser {
-  const metadata = user.user_metadata ?? {};
-  const email = user.email ?? '';
-  const name = String(
-    metadata.display_name || metadata.full_name || metadata.name || email.split('@')[0] || 'Trader',
-  ).trim();
+type AuthEvent = "SIGNED_IN" | "SIGNED_OUT" | "SESSION_REFRESHED";
+
+function toAuthUser(user: { id: string; name?: string | null; email?: string | null }): AuthUser {
+  const email = user.email ?? "";
+  const name = String(user.name || email.split("@")[0] || "Trader").trim();
   return { id: user.id, name, email, avatar: 0 };
 }
 
+function ensureAuthOrigin() {
+  if (!isBerreXAuthOrigin()) {
+    throw new Error("Please use https://berrex.pages.dev to create or access your BerreX account.");
+  }
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  if (error && typeof error === "object" && "message" in error) {
+    const message = String((error as { message?: unknown }).message ?? "");
+    if (message) return message;
+  }
+  return fallback;
+}
+
+function announceAuthChange(event: AuthEvent) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("berrex:auth-change", { detail: { event } }));
+  }
+}
+
+async function readCurrentUser(): Promise<AuthUser | null> {
+  const { data, error } = await authClient.getSession();
+  if (error) throw new Error(errorMessage(error, "Could not restore your BerreX session."));
+  const user = data?.user;
+  return user?.id ? toAuthUser(user) : null;
+}
+
 export function isAuthConfigured() {
-  return supabaseConfigured;
+  return isBerreXAuthOrigin();
 }
 
 export async function initializeAuth(): Promise<AuthUser | null> {
-  const client = requireSupabase();
-  const { data, error } = await client.auth.getSession();
-  if (error) throw error;
-  if (!data.session) return null;
-
-  const { data: verified, error: userError } = await client.auth.getUser();
-  if (userError) {
-    const { data: refreshed, error: refreshError } = await client.auth.refreshSession();
-    if (refreshError) throw userError;
-    return refreshed.user ? toAuthUser(refreshed.user) : null;
-  }
-  return verified.user ? toAuthUser(verified.user) : null;
+  if (!isAuthConfigured()) return null;
+  return readCurrentUser();
 }
 
-export function onAuthStateChange(
-  listener: (user: AuthUser | null, event: AuthChangeEvent) => void,
-) {
-  const client = requireSupabase();
-  const { data } = client.auth.onAuthStateChange((event, session) => {
-    listener(session?.user ? toAuthUser(session.user) : null, event);
-  });
-  return () => data.subscription.unsubscribe();
+export function onAuthStateChange(listener: (user: AuthUser | null, event: AuthEvent) => void) {
+  if (!isAuthConfigured() || typeof window === "undefined") return () => undefined;
+
+  let active = true;
+  let busy = false;
+  const refresh = async (event?: AuthEvent) => {
+    if (!active || busy) return;
+    busy = true;
+    try {
+      const user = await readCurrentUser();
+      if (active) listener(user, event ?? (user ? "SESSION_REFRESHED" : "SIGNED_OUT"));
+    } catch {
+      // A transient network failure must not log a customer out locally.
+    } finally {
+      busy = false;
+    }
+  };
+  const onCustom = (event: Event) => {
+    const detail = (event as CustomEvent<{ event?: AuthEvent }>).detail;
+    void refresh(detail?.event);
+  };
+  const onFocus = () => void refresh();
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") void refresh();
+  };
+
+  window.addEventListener("berrex:auth-change", onCustom);
+  window.addEventListener("focus", onFocus);
+  document.addEventListener("visibilitychange", onVisibility);
+  void refresh();
+
+  return () => {
+    active = false;
+    window.removeEventListener("berrex:auth-change", onCustom);
+    window.removeEventListener("focus", onFocus);
+    document.removeEventListener("visibilitychange", onVisibility);
+  };
 }
 
 export async function getAccessToken(): Promise<string> {
-  const client = requireSupabase();
-  const { data, error } = await client.auth.getSession();
-  if (error) throw error;
-  const token = data.session?.access_token;
-  if (!token) throw new Error('Sign in to your BerreX account to continue.');
+  ensureAuthOrigin();
+  const { data, error } = await authClient.token();
+  if (error) throw new Error(errorMessage(error, "Could not issue a BerreX access token."));
+  const token = data?.token;
+  if (!token) throw new Error("Sign in to your BerreX account to continue.");
   return token;
 }
 
 export async function signIn(input: { email: string; password: string }): Promise<AuthUser> {
-  const client = requireSupabase();
-  const { data, error } = await client.auth.signInWithPassword({
+  ensureAuthOrigin();
+  const { data, error } = await authClient.signIn.email({
     email: input.email.trim().toLowerCase(),
     password: input.password,
   });
-  if (error) throw error;
-  if (!data.user) throw new Error('BerreX could not verify this account. Please try again.');
-  return toAuthUser(data.user);
+  if (error) throw new Error(errorMessage(error, "BerreX could not verify this account."));
+  if (!data?.user) throw new Error("BerreX could not verify this account. Please try again.");
+  const user = toAuthUser(data.user);
+  announceAuthChange("SIGNED_IN");
+  return user;
 }
 
 export async function signUp(input: {
@@ -73,18 +119,13 @@ export async function signUp(input: {
   email: string;
   password: string;
 }): Promise<{ needsVerification: boolean; user?: AuthUser }> {
-  const client = requireSupabase();
-  const { data, error } = await client.auth.signUp({
+  ensureAuthOrigin();
+  const { error } = await authClient.signUp.email({
+    name: input.name.trim(),
     email: input.email.trim().toLowerCase(),
     password: input.password,
-    options: {
-      data: { display_name: input.name.trim(), app: 'berrex' },
-      emailRedirectTo: authRedirectUrl(),
-    },
   });
-  if (error) throw error;
-  if (!data.user) throw new Error('BerreX could not create your account. Please try again.');
-  if (data.session) return { needsVerification: false, user: toAuthUser(data.user) };
+  if (error) throw new Error(errorMessage(error, "BerreX could not create your account."));
   return { needsVerification: true };
 }
 
@@ -93,40 +134,36 @@ export async function verifyEmail(input: {
   code: string;
   name?: string;
 }): Promise<AuthUser> {
-  const client = requireSupabase();
-  const { data, error } = await client.auth.verifyOtp({
+  ensureAuthOrigin();
+  const { data, error } = await authClient.emailOtp.verifyEmail({
     email: input.email.trim().toLowerCase(),
-    token: input.code.trim(),
-    type: 'signup',
+    otp: input.code.trim(),
   });
-  if (error) throw error;
-  if (!data.user) throw new Error('That verification code is invalid or has expired.');
+  if (error) throw new Error(errorMessage(error, "That verification code is invalid or has expired."));
 
-  if (input.name?.trim()) {
-    const { data: updated, error: updateError } = await client.auth.updateUser({
-      data: { display_name: input.name.trim(), app: 'berrex' },
-    });
-    if (updateError) throw updateError;
-    return toAuthUser(updated.user ?? data.user);
-  }
-  return toAuthUser(data.user);
+  const current = await readCurrentUser();
+  const responseUser = data?.user;
+  const user = current ?? (responseUser?.id ? toAuthUser(responseUser) : null);
+  if (!user) throw new Error("Your email was verified, but BerreX could not start your session. Please sign in.");
+  announceAuthChange("SIGNED_IN");
+  return user;
 }
 
 export async function resendCode(email: string): Promise<void> {
-  const { error } = await requireSupabase().auth.resend({
-    type: 'signup',
+  ensureAuthOrigin();
+  const { error } = await authClient.emailOtp.sendVerificationOtp({
     email: email.trim().toLowerCase(),
-    options: { emailRedirectTo: authRedirectUrl() },
+    type: "email-verification",
   });
-  if (error) throw error;
+  if (error) throw new Error(errorMessage(error, "Could not resend your verification code."));
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
-  const { error } = await requireSupabase().auth.resetPasswordForEmail(
-    email.trim().toLowerCase(),
-    { redirectTo: authRedirectUrl() },
-  );
-  if (error) throw error;
+  ensureAuthOrigin();
+  const { error } = await authClient.emailOtp.requestPasswordReset({
+    email: email.trim().toLowerCase(),
+  });
+  if (error) throw new Error(errorMessage(error, "Could not send a password-reset code."));
 }
 
 export async function confirmPasswordReset(input: {
@@ -134,37 +171,31 @@ export async function confirmPasswordReset(input: {
   code: string;
   password: string;
 }): Promise<void> {
-  const client = requireSupabase();
-  const { error: verifyError } = await client.auth.verifyOtp({
+  ensureAuthOrigin();
+  const { error } = await authClient.emailOtp.resetPassword({
     email: input.email.trim().toLowerCase(),
-    token: input.code.trim(),
-    type: 'recovery',
+    otp: input.code.trim(),
+    password: input.password,
   });
-  if (verifyError) throw verifyError;
-
-  const { error: updateError } = await client.auth.updateUser({ password: input.password });
-  if (updateError) throw updateError;
-
-  await client.auth.signOut({ scope: 'local' });
-}
-
-export async function signInWithProvider(provider: 'google' | 'apple'): Promise<void> {
-  const { error } = await requireSupabase().auth.signInWithOAuth({
-    provider,
-    options: { redirectTo: authRedirectUrl() },
-  });
-  if (error) throw error;
+  if (error) throw new Error(errorMessage(error, "That code is invalid or has expired."));
+  await authClient.signOut();
+  announceAuthChange("SIGNED_OUT");
 }
 
 export async function signOut(): Promise<void> {
-  if (!supabase) return;
-  const { error } = await supabase.auth.signOut({ scope: 'local' });
-  if (error) throw error;
+  if (!isAuthConfigured()) return;
+  const { error } = await authClient.signOut();
+  if (error) throw new Error(errorMessage(error, "Could not sign out of BerreX."));
+  announceAuthChange("SIGNED_OUT");
 }
 
-/** Password rules shown in the UI. Mirror them in Supabase Auth settings. */
 export function passwordScore(pw: string) {
-  const checks = [pw.length >= 8, /[a-z]/.test(pw) && /[A-Z]/.test(pw), /\d/.test(pw), /[^A-Za-z0-9]/.test(pw)];
+  const checks = [
+    pw.length >= 8,
+    /[a-z]/.test(pw) && /[A-Z]/.test(pw),
+    /\d/.test(pw),
+    /[^A-Za-z0-9]/.test(pw),
+  ];
   const score = checks.filter(Boolean).length + (pw.length >= 12 ? 1 : 0);
   return { score: Math.min(4, score), ok: checks[0] && checks[2], checks };
 }
