@@ -105,11 +105,11 @@ export function Asset({ params }: { params: { sym: string } }) {
       <SectionHead title="Statistics" sub={i.simulated ? 'BerreX synthetic market data' : 'Live indicative quotes'} />
       <div className="stat-grid">
         <Stat label="Day open" value={fmtPrice(sym, q.open24)} />
-        <Stat label={i.simulated ? 'Synthetic volume' : 'Volume'} value={i.simulated ? `${compact(vol)} contracts` : compact(vol)} />
+        <Stat label={i.simulated ? 'Synthetic volume' : 'Volume'} value={i.simulated ? `${compact(vol)} BRX` : compact(vol)} />
         <Stat label="Day high" value={fmtPrice(sym, q.high24)} tone="up" />
         <Stat label="Day low" value={fmtPrice(sym, q.low24)} tone="down" />
         <Stat label="Spread" value={`${spreadPips.toFixed(1)} ${i.cat === 'forex' ? 'pips' : 'pts'}`} />
-        <Stat label={i.simulated ? 'Synthetic model' : i.mcap ? 'Market cap' : 'Contract'} value={i.simulated ? 'BerreX synthetic engine' : i.mcap ?? `${i.lotSize.toLocaleString()} ${i.base}`} />
+        <Stat label={i.simulated ? 'Market model' : i.mcap ? 'Market cap' : 'Contract'} value={i.simulated ? 'BerreX synthetic market' : i.mcap ?? `${i.lotSize.toLocaleString()} ${i.base}`} />
       </div>
 
       <AiEntry sym={sym} />
@@ -138,7 +138,7 @@ export function Asset({ params }: { params: { sym: string } }) {
         <Button kind="soft" icon="rocket" full onClick={() => { nav.switchMode('demo'); window.setTimeout(() => nav.push('dasset', { sym }), 1350); }}>Practice in demo</Button>
         <Button kind="soft" icon="swap" full onClick={() => nav.push('compare', { a: sym })}>Compare</Button>
       </div>
-      <p className="fine">{i.simulated ? 'This is a BerreX-generated synthetic market. Its price, historical candles and displayed volume are generated internally; they do not represent real exchange prices, trading volume or external liquidity. It runs independently of external market-data providers and is available 24/7.' : 'Indicative live market prices. Demo trades use virtual money. Not investment advice.'}</p>
+      <p className="fine">{i.simulated ? 'BRX is a BerreX-only synthetic asset. Its price, historical candles and displayed volume are generated internally; they do not represent real exchange prices, trading volume or liquidity. Buy and Sell open a trade plan only. BRX is not a blockchain token or externally tradable cryptocurrency.' : 'Indicative live market prices. Demo trades use virtual money. Not investment advice.'}</p>
 
       <div className="action-bar">
         <button className="act sell" onClick={() => nav.push('trade', { sym, side: 'sell' })}><Icon name="down" size={20} sw={3} /><span>Sell<small>{fmtPrice(sym, q.bid)}</small></span></button>
