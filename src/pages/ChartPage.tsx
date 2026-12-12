@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Chips, Delta, Empty, LivePrice, PageHeader, Toggle, Button } from '../ui/kit';
 import { ProChart, type ChartLine } from '../ui/ProChart';
+import { ChartLoader } from '../ui/charts';
 import { Icon } from '../lib/icons';
 import { BY_SYM } from '../engine/instruments';
 import { getCandles, loadCandles, useQuote, type TF } from '../engine/market';
@@ -80,7 +81,7 @@ export function ChartPage({ params }: { params: { sym: string } }) {
             onDraw={p => { addLine(sym, p); setDraw(false); toast.push({ title: 'Line added', body: fmtPrice(sym, p), tone: 'ok', icon: 'check' }); }} />
         ) : (
           <div className="cp-loading">
-            {err ? <Empty icon="info" title="Chart data unavailable" text={`${err}. Retrying automatically.`} /> : <><span className="cp-spin" /><b>Loading real chart data…</b><small>{sym} · {TFS.find(t => t.id === prefs.tf)!.label}</small></>}
+            {err ? <Empty icon="info" title="Chart data unavailable" text={`${err}. Retrying automatically.`} /> : <ChartLoader label="Loading chart" sub={`${sym} · ${TFS.find(t => t.id === prefs.tf)!.label}`} height={300} />}
           </div>
         )}
       </div>

@@ -795,6 +795,17 @@ const RANGE_CFG: Record<Range, [TF, number]> = {
   '1D': ['15m', 96], '1W': ['1h', 168], '1M': ['4h', 180], '3M': ['1d', 90], '1Y': ['1d', 260],
 };
 export function rangeTimeframe(range: Range): TF { return RANGE_CFG[range][0]; }
+
+/**
+ * 'ready' once real history for this market and timeframe is in the cache.
+ * Re-renders when it arrives, even if the quote itself has not ticked.
+ * Call it after getCandles/getSeries so device-stored candles count as ready.
+ */
+export function useCandlesState(sym: string, tf: TF, min = 2): 'ready' | 'loading' {
+  const key = `${sym}|${tf}`;
+  const rows = useSyncExternalStore(market.subscribe, () => candleCache.get(key));
+  return (rows?.length ?? 0) >= min ? 'ready' : 'loading';
+}
 export function getSeries(sym: string, range: Range): { t: number; v: number }[] {
   const [tf, count] = RANGE_CFG[range];
   const rows = getCandles(sym, tf, count).map(c => ({ t: c.t, v: c.c }));

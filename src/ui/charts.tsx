@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Candle } from '../engine/market';
+import { LogoMark } from './Logo';
 
 export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
   const ref = useRef<T | null>(null);
@@ -236,6 +237,20 @@ export function Bars({ data, height = 70 }: { data: { v: number; label: string }
           <div className={d.v >= 0 ? 'bar up' : 'bar down'} style={{ height: `${Math.max(6, (Math.abs(d.v) / max) * 100)}%`, animationDelay: `${i * 40}ms` }} />
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Shown in place of a chart while its history loads: the looping BerreX mark on a soft pulse. */
+export function ChartLoader({ label = 'Loading chart', sub, height = 230 }: { label?: string; sub?: string; height?: number }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setSlow(true), 12000); return () => window.clearTimeout(t); }, []);
+  return (
+    <div className="chart-loader" style={{ minHeight: height }} role="status" aria-live="polite">
+      <span className="cl-grid" aria-hidden="true" />
+      <span className="cl-logo" aria-hidden="true"><i /><i /><LogoMark size={76} /></span>
+      <b>{label}<em className="cl-dots"><s>.</s><s>.</s><s>.</s></em></b>
+      <small>{slow ? 'Taking longer than usual. Still trying.' : sub ?? 'Fetching live prices'}</small>
     </div>
   );
 }

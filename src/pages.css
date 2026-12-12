@@ -420,3 +420,16 @@
 .gate-lock { position: absolute; right: -6px; bottom: -4px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #111; color: var(--y); box-shadow: 0 0 0 4px var(--card); }
 .gate-perks { display: grid; gap: 6px; justify-items: start; width: 100%; padding: 2px 6px 4px; } .gate-perks span { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; text-align: left; } .gate-perks svg { flex: none; padding: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--ysoft); color: #7a5c00; box-sizing: border-box; }
 @media (prefers-reduced-motion: reduce) { .auth-logo, .gate-hero, .form-err, .otp.bad span { animation: none; } }
+
+/* ───────── Chart loading state ───────── */
+.chart-loader { position: relative; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; overflow: hidden; border-radius: 22px; }
+.cl-grid { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, transparent 0 46px, var(--line) 46px 47px); opacity: .5; mask-image: radial-gradient(circle at 50% 45%, #000 0, transparent 75%); -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 0, transparent 75%); }
+.cl-logo { position: relative; display: grid; place-items: center; width: 108px; height: 108px; margin-bottom: 4px; }
+.cl-logo i { position: absolute; inset: 14px; border-radius: 30px; border: 2px solid var(--y); opacity: 0; animation: clRipple 2.4s ease-out infinite; } .cl-logo i + i { animation-delay: 1.2s; }
+.cl-logo svg { position: relative; filter: drop-shadow(0 12px 18px rgba(255, 180, 0, .4)); animation: markFloat 2.4s ease-in-out infinite; }
+@keyframes clRipple { 0% { transform: scale(.85); opacity: .65; } 100% { transform: scale(1.55); opacity: 0; } }
+.chart-loader b { position: relative; font-size: 15px; font-weight: 800; letter-spacing: -.01em; } .chart-loader small { position: relative; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.cl-dots { font-style: normal; } .cl-dots s { text-decoration: none; display: inline-block; animation: clDot 1.2s ease-in-out infinite; } .cl-dots s:nth-child(2) { animation-delay: .15s; } .cl-dots s:nth-child(3) { animation-delay: .3s; }
+@keyframes clDot { 0%, 60%, 100% { transform: translateY(0); opacity: .35; } 30% { transform: translateY(-3px); opacity: 1; } }
+.cp-body .chart-loader { height: 100%; }
+@media (prefers-reduced-motion: reduce) { .cl-logo i, .cl-logo svg, .cl-dots s { animation: none; } .cl-logo i { opacity: .25; } }

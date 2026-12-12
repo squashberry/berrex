@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { AiEntry } from './Analyse';
 import { Icon } from '../lib/icons';
 import { AssetIcon, Delta, LivePrice, PageHeader, Segmented, Chips, Stat, Button, SectionHead } from '../ui/kit';
-import { AreaChart, CandleChart, Gauge } from '../ui/charts';
+import { AreaChart, CandleChart, ChartLoader, Gauge } from '../ui/charts';
 import { BY_SYM } from '../engine/instruments';
-import { getCandles, getSeries, RANGES, useQuote, fmtPrice, type Range, type TF } from '../engine/market';
+import { getCandles, getSeries, rangeTimeframe, useCandlesState, RANGES, useQuote, fmtPrice, type Range, type TF } from '../engine/market';
 import { analyse, insight } from '../engine/ta';
 import { stories } from '../engine/content';
 import { nav } from '../store/nav';
@@ -29,6 +29,8 @@ export function PriceChart({ sym, demo = false }: { sym: string; demo?: boolean 
   const q = useQuote(sym);
   const i = BY_SYM[sym];
   const series = getSeries(sym, range);
+  const candles = mode === 'candles' ? getCandles(sym, tf, 120) : null;
+  const loaded = useCandlesState(sym, mode === 'line' ? rangeTimeframe(range) : tf) === 'ready';
   const first = series[0].v;
   const up = q.price >= first;
   const labels = axisLabels(series, range);
@@ -38,18 +40,22 @@ export function PriceChart({ sym, demo = false }: { sym: string; demo?: boolean 
     <div className="chart-block">
       <div className="chart-bar">
         <Segmented compact value={mode} onChange={setMode} options={[{ id: 'line', label: <Icon name="line" size={17} sw={2.2} /> }, { id: 'candles', label: <Icon name="candle" size={17} sw={2.2} /> }]} />
-        <small className={up ? 'up' : 'down'}>{mode === 'line' ? `${pct((q.price / first - 1) * 100)} in ${range}` : `${i.cat === 'forex' ? 'Pip' : 'Tick'} ${i.pip}`}</small>
+        <small className={up ? 'up' : 'down'}>{mode === 'line' ? (loaded ? `${pct((q.price / first - 1) * 100)} in ${range}` : `${range} range`) : `${i.cat === 'forex' ? 'Pip' : 'Tick'} ${i.pip}`}</small>
         <button className="pill-btn dark" onClick={() => nav.push('chart', { sym })}><Icon name="candle" size={14} sw={2.4} /> Full chart</button>
       </div>
       {mode === 'line' ? (
         <>
-          <AreaChart series={series.map((s, k) => (k === series.length - 1 ? { ...s, v: q.price } : s))} up={up} fmt={n => (i.cat === 'forex' ? '' : '$') + fmtPrice(sym, n)} onScrub={setScrub} />
-          <div className="axis-row">{labels.map(l => <span key={l.i} className={l.i === active.i ? 'on' : ''}>{l.label}</span>)}</div>
+          {loaded ? (
+            <>
+              <AreaChart series={series.map((s, k) => (k === series.length - 1 ? { ...s, v: q.price } : s))} up={up} fmt={n => (i.cat === 'forex' ? '' : '$') + fmtPrice(sym, n)} onScrub={setScrub} />
+              <div className="axis-row">{labels.map(l => <span key={l.i} className={l.i === active.i ? 'on' : ''}>{l.label}</span>)}</div>
+            </>
+          ) : <ChartLoader height={256} sub={`${sym} · ${range}`} />}
           <Chips options={RANGES.map(r => ({ id: r, label: r }))} value={range} onChange={setRange} />
         </>
       ) : (
         <>
-          <CandleChart candles={getCandles(sym, tf, 120)} digits={i.digits} />
+          {loaded && candles ? <CandleChart candles={candles} digits={i.digits} /> : <ChartLoader height={256} sub={`${sym} · ${tf === '1d' ? '1D' : tf}`} />}
           <Chips options={(['1m', '5m', '15m', '1h', '4h', '1d'] as TF[]).map(t => ({ id: t, label: t === '1d' ? '1D' : t }))} value={tf} onChange={setTf} />
         </>
       )}
