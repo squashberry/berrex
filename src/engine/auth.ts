@@ -118,65 +118,18 @@ export async function signUp(input: {
   name: string;
   email: string;
   password: string;
-}): Promise<{ needsVerification: boolean; user?: AuthUser }> {
+}): Promise<AuthUser> {
   ensureAuthOrigin();
-  const { error } = await authClient.signUp.email({
+  const { data, error } = await authClient.signUp.email({
     name: input.name.trim(),
     email: input.email.trim().toLowerCase(),
     password: input.password,
   });
   if (error) throw new Error(errorMessage(error, "BerreX could not create your account."));
-  return { needsVerification: true };
-}
-
-export async function verifyEmail(input: {
-  email: string;
-  code: string;
-  name?: string;
-}): Promise<AuthUser> {
-  ensureAuthOrigin();
-  const { error } = await authClient.emailOtp.verifyEmail({
-    email: input.email.trim().toLowerCase(),
-    otp: input.code.trim(),
-  });
-  if (error) throw new Error(errorMessage(error, "That verification code is invalid or has expired."));
-
-  const user = await readCurrentUser();
-  if (!user) throw new Error("Your email was verified, but BerreX could not start your session. Please sign in.");
+  const user = data?.user ? toAuthUser(data.user) : await readCurrentUser();
+  if (!user) throw new Error("Your account was created, but BerreX could not start your session. Please sign in.");
   announceAuthChange("SIGNED_IN");
   return user;
-}
-
-export async function resendCode(email: string): Promise<void> {
-  ensureAuthOrigin();
-  const { error } = await authClient.emailOtp.sendVerificationOtp({
-    email: email.trim().toLowerCase(),
-    type: "email-verification",
-  });
-  if (error) throw new Error(errorMessage(error, "Could not resend your verification code."));
-}
-
-export async function requestPasswordReset(email: string): Promise<void> {
-  ensureAuthOrigin();
-  const { error } = await authClient.emailOtp.requestPasswordReset({
-    email: email.trim().toLowerCase(),
-  });
-  if (error) throw new Error(errorMessage(error, "Could not send a password-reset code."));
-}
-
-export async function confirmPasswordReset(input: {
-  email: string;
-  code: string;
-  password: string;
-}): Promise<void> {
-  ensureAuthOrigin();
-  const { error } = await authClient.emailOtp.resetPassword({
-    email: input.email.trim().toLowerCase(),
-    otp: input.code.trim(),
-    password: input.password,
-  });
-  if (error) throw new Error(errorMessage(error, "That code is invalid or has expired."));
-  announceAuthChange("SIGNED_OUT");
 }
 
 export async function signOut(): Promise<void> {
