@@ -1,4 +1,6 @@
 import { settings } from '../store/settings';
+import { auth } from '../store/auth';
+import { getAccessToken } from './auth';
 import { createStore } from '../store/create';
 import type { IconName } from '../lib/icons';
 
