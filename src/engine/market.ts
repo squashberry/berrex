@@ -189,8 +189,9 @@ function brxPriceAt(timestamp: number): number {
 function makeBrxQuote(timestamp: number, previous?: Quote): Quote {
   const ts = Math.floor(timestamp / BRX_TICK_MS) * BRX_TICK_MS;
   const price = brxPriceAt(ts);
-  const open24 = brxPriceAt(ts - BRX_DAY);
-  const daySamples = Array.from({ length: 97 }, (_, index) => brxPriceAt(ts - BRX_DAY + index * BRX_DAY / 96));
+  const windowStart = Math.max(BRX_LAUNCH, ts - BRX_DAY);
+  const open24 = brxPriceAt(windowStart);
+  const daySamples = Array.from({ length: 97 }, (_, index) => brxPriceAt(windowStart + (ts - windowStart) * index / 96));
   const spread = price * 0.0008;
   return {
     sym: BRX_SYM,
@@ -201,7 +202,7 @@ function makeBrxQuote(timestamp: number, previous?: Quote): Quote {
     change: (price / open24 - 1) * 100,
     high24: Math.max(...daySamples),
     low24: Math.min(...daySamples),
-    spark: Array.from({ length: 60 }, (_, index) => brxPriceAt(ts - (59 - index) * BRX_DAY / 59)),
+    spark: Array.from({ length: 60 }, (_, index) => brxPriceAt(windowStart + (ts - windowStart) * index / 59)),
     dir: previous?.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
     ts,
     live: true,
@@ -213,8 +214,11 @@ function makeBrxCandles(tf: TF, count: number, timestamp = Date.now()): Candle[]
   const step = TF_MS[tf];
   const total = Math.max(1, Math.min(400, Math.floor(count)));
   const lastBucket = Math.floor(timestamp / step) * step;
-  return Array.from({ length: total }, (_, index) => {
-    const start = lastBucket - (total - index - 1) * step;
+  const firstBucket = Math.floor(BRX_LAUNCH / step) * step;
+  const firstVisible = Math.max(firstBucket, lastBucket - (total - 1) * step);
+  const available = Math.max(1, Math.floor((lastBucket - firstVisible) / step) + 1);
+  return Array.from({ length: available }, (_, index) => {
+    const start = firstVisible + index * step;
     const candleEnd = Math.min(timestamp, start + step - 1);
     const samples = Array.from({ length: 9 }, (_, sample) =>
       brxPriceAt(start + Math.floor((candleEnd - start) * sample / 8)));
