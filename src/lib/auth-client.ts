@@ -1,5 +1,5 @@
 import { createAuthClient } from "better-auth/client";
-import { jwtClient } from "better-auth/client/plugins";
+import { emailOTPClient, jwtClient } from "better-auth/client/plugins";
 
 const DEFAULT_AUTH_ORIGIN = "https://berrex.pages.dev";
 
@@ -18,5 +18,5 @@ const baseURL = typeof window !== "undefined" && isBerreXAuthOrigin()
 export const authClient = createAuthClient({
   baseURL,
   fetchOptions: { credentials: "include" },
-  plugins: [jwtClient()],
+  plugins: [emailOTPClient(), jwtClient()],
 });
