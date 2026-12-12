@@ -28,7 +28,7 @@ function cors(origin) {
   return {
     "Access-Control-Allow-Origin": allowed ? origin : ALLOWED_ORIGIN,
     "Access-Control-Allow-Methods": "POST,OPTIONS,GET",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Vary": "Origin"
   };
 }
@@ -38,6 +38,38 @@ function json(data, status = 200, origin = "") {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", ...cors(origin) }
   });
+}
+
+function isUuid(value) {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+async function authenticateBerreXUser(request, env) {
+  const baseUrl = String(env.BERREX_SUPABASE_URL || "").replace(/\\/$/, "");
+  const publishableKey = String(env.BERREX_SUPABASE_PUBLISHABLE_KEY || "");
+  if (!baseUrl || !publishableKey) {
+    return { error: "AUTH_NOT_CONFIGURED", status: 503 };
+  }
+
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  if (!match) return { error: "UNAUTHORIZED", status: 401 };
+
+  try {
+    const response = await fetch(baseUrl + "/auth/v1/user", {
+      method: "GET",
+      headers: {
+        apikey: publishableKey,
+        Authorization: "Bearer " + match[1],
+      },
+    });
+    const user = await response.json().catch(() => null);
+    if (!response.ok || !isUuid(user?.id)) return { error: "UNAUTHORIZED", status: 401 };
+    return { user: { id: user.id, email: user.email || "" } };
+  } catch {
+    return { error: "AUTH_UNAVAILABLE", status: 503 };
+  }
 }
 
 async function reserveDailyAnalysis(installationId) {
@@ -166,7 +198,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "berrex-ai", provider: "Cloudflare Workers AI", model: MODEL }, 200, origin);
     }
-    if (request.method !== "POST" || url.pathname !== "/ai") {
+    if (request.method !== "POST" || !["/ai", "/giftcard"].includes(url.pathname)) {
       return json({ error: "Not found" }, 404, origin);
     }
     if (origin && !isAllowedOrigin(origin)) {
@@ -177,6 +209,32 @@ export default {
     try { input = await request.json(); }
     catch { return json({ error: "Invalid JSON body" }, 400, origin); }
 
+    if (url.pathname === "/giftcard") {
+      const action = String(input.action || "");
+      if (!["redeem", "status"].includes(action)) {
+        return json({ error: "INVALID_ACTION" }, 400, origin);
+      }
+      const identity = await authenticateBerreXUser(request, env);
+      if (identity.error) {
+        return json({ error: identity.error, message: identity.error === "AUTH_NOT_CONFIGURED"
+          ? "BerreX account services are not configured yet."
+          : "Sign in to your BerreX account and try again." }, identity.status, origin);
+      }
+      try {
+        // Never trust an installation ID supplied by the browser. A signed-in
+        // BerreX UUID is used as the stable owner key by the existing issuer.
+        const issuerResponse = await fetch(QUOTA_ENDPOINT, {
+          method: "POST",
+          headers: { "apikey": QUOTA_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ ...input, installationId: identity.user.id }),
+        });
+        const result = await issuerResponse.json().catch(() => null);
+        return json(result || { error: "GIFT_CARD_SERVICE_UNAVAILABLE" }, issuerResponse.status, origin);
+      } catch {
+        return json({ error: "GIFT_CARD_SERVICE_UNAVAILABLE", message: "The gift-card service is temporarily unavailable." }, 503, origin);
+      }
+    }
+
     const task = input.task === "trade-analysis" ? "trade-analysis" : "pair-insight";
     const symbol = String(input.symbol || "").slice(0, 20);
     const price = Number(task === "trade-analysis" ? input.evidence?.quote?.price : input.price);
@@ -186,12 +244,14 @@ export default {
 
     let quota = null;
     if (task === "trade-analysis") {
-      const installationId = String(input.installationId || "");
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installationId)) {
-        return json({ error: "INSTALLATION_REQUIRED", message: "Refresh BerreX and try the analysis again." }, 400, origin);
+      const identity = await authenticateBerreXUser(request, env);
+      if (identity.error) {
+        return json({ error: identity.error, message: identity.error === "AUTH_NOT_CONFIGURED"
+          ? "BerreX account services are not configured yet."
+          : "Sign in to your BerreX account to use AI analysis." }, identity.status, origin);
       }
       try {
-        quota = await reserveDailyAnalysis(installationId);
+        quota = await reserveDailyAnalysis(identity.user.id);
       } catch (error) {
         return json({ error: "QUOTA_CHECK_FAILED", message: "We could not verify your daily AI limit. Please try again." }, 503, origin);
       }
