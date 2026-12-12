@@ -59,6 +59,7 @@ export const COMPARE: CompareRow[] = [
   { label: 'Learning library', free: 'Basics', pro: 'Full', plus: 'Full + paths' },
   { label: 'High-strength signal alerts', free: false, pro: false, plus: true },
   { label: 'Early access', free: false, pro: false, plus: true },
+  { label: 'Cloud workspace sync', free: false, pro: false, plus: true },
   { label: 'Support', free: 'Standard', pro: 'Priority', plus: 'Priority' },
 ];
 
@@ -152,7 +153,7 @@ export type Pending = { plan: Exclude<PlanId, 'free'>; period: Period; at: numbe
 export const GIFT_CARD_SHOP_URL = 'https://game4gambia.pages.dev/#/games/berrex';
 // BerreX Worker validates the dedicated BerreX session, then forwards to the
 // existing Game4Gambia B Giftcard issuer. The browser never calls G4G directly.
-const BERREX_GIFTCARD_ENDPOINT = 'https://berrex-ai.squashberrypay.workers.dev/giftcard';
+const BERREX_GIFTCARD_ENDPOINT = '/api/giftcard';
 
 export function getInstallationId(): string {
   const saved = settings.get().installationId;

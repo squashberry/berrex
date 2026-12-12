@@ -4,7 +4,7 @@ import { buildAnalysisEvidence, validateTradePlan, type AnalysisEvidence, type E
 import { createStore } from '../store/create';
 import { getAccessToken } from './auth';
 
-const AI_ENDPOINT = 'https://berrex-ai.squashberrypay.workers.dev/ai';
+const AI_ENDPOINT = '/api/ai';
 
 export type AiTF = Extract<TF, '15m' | '1h' | '4h' | '1d'>;
 export const AI_TFS: { id: AiTF; label: string }[] = [
