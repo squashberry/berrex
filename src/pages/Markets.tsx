@@ -38,7 +38,7 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
   return (
     <div className="page-scroll">
       <TopBar demo={demo} />
-      <div className="page-title"><h1>{demo ? 'Demo markets' : 'Markets'}</h1><small>{demo ? 'Pick a market to open a paper trade' : 'Shared feed · 161 instruments across 7 asset classes'}</small></div>
+      <div className="page-title"><h1>{demo ? 'Demo markets' : 'Markets'}</h1><small>{demo ? 'Pick a market to open a paper trade' : `Shared feed · ${INSTRUMENTS.length} instruments across 7 asset classes · BRX is simulated`}</small></div>
       <div className="search-box"><Icon name="search" size={19} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search assets" aria-label="Search assets" />
         {q && <button className="icon-btn" onClick={() => setQ('')} aria-label="Clear"><Icon name="x" size={16} sw={2.6} /></button>}
         <button className="circle-btn y sm" onClick={() => nav.sheet('sort')} aria-label="Sort"><Icon name="sliders" size={18} sw={2.2} /></button>
