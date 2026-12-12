@@ -14,7 +14,7 @@ export type Quote = {
   dir: 1 | -1 | 0;
   ts: number;
   live: boolean;
-  provider?: 'Yahoo Finance' | 'Biquote';
+  provider?: 'Yahoo Finance' | 'Biquote' | 'BerreX simulator';
 };
 export type MarketStatus = 'loading' | 'live' | 'error';
 export type Market = {
@@ -156,7 +156,77 @@ let biquoteConnected = false;
 let biquoteCatalogLoadedAt = 0;
 let biquoteCatalogLoading: Promise<void> | null = null;
 
+const BRX_SYM = 'BRX/USD';
+const BRX_DAY = 24 * 60 * 60 * 1000;
+const BRX_TICK_MS = 15 * 1000;
+
+/** Stable pseudo-random values make the same BRX market appear on every device. */
+function brxNoise(seed: number): number {
+  let x = Math.trunc(seed) | 0;
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967295;
+}
+
+/** A deterministic synthetic market model: no external feed, polling or server tick. */
+function brxPriceAt(timestamp: number): number {
+  const days = timestamp / BRX_DAY;
+  const intraday = (timestamp % BRX_DAY) / BRX_DAY;
+  const cycle =
+    0.055 * Math.sin((2 * Math.PI * days) / 10.5) +
+    0.022 * Math.sin((2 * Math.PI * days) / 2.7) +
+    0.012 * Math.sin((2 * Math.PI * days) / 0.8) +
+    0.006 * Math.sin(2 * Math.PI * intraday - 1.4);
+  const noise = (brxNoise(Math.floor(timestamp / BRX_TICK_MS)) - 0.5) * 0.003;
+  return Math.max(0.5, Math.exp(cycle + noise));
+}
+
+function makeBrxQuote(timestamp: number, previous?: Quote): Quote {
+  const ts = Math.floor(timestamp / BRX_TICK_MS) * BRX_TICK_MS;
+  const price = brxPriceAt(ts);
+  const open24 = brxPriceAt(ts - BRX_DAY);
+  const daySamples = Array.from({ length: 97 }, (_, index) => brxPriceAt(ts - BRX_DAY + index * BRX_DAY / 96));
+  const spread = price * 0.0008;
+  return {
+    sym: BRX_SYM,
+    price,
+    bid: price - spread / 2,
+    ask: price + spread / 2,
+    open24,
+    change: (price / open24 - 1) * 100,
+    high24: Math.max(...daySamples),
+    low24: Math.min(...daySamples),
+    spark: Array.from({ length: 60 }, (_, index) => brxPriceAt(ts - (59 - index) * BRX_DAY / 59)),
+    dir: previous?.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
+    ts,
+    live: true,
+    provider: 'BerreX simulator',
+  };
+}
+
+function makeBrxCandles(tf: TF, count: number, timestamp = Date.now()): Candle[] {
+  const step = TF_MS[tf];
+  const total = Math.max(1, Math.min(400, Math.floor(count)));
+  const lastBucket = Math.floor(timestamp / step) * step;
+  return Array.from({ length: total }, (_, index) => {
+    const start = lastBucket - (total - index - 1) * step;
+    const samples = Array.from({ length: 9 }, (_, sample) =>
+      brxPriceAt(start + Math.floor((step - 1) * sample / 8)));
+    const bucket = Math.floor(start / step);
+    return {
+      t: start,
+      o: samples[0],
+      h: Math.max(...samples),
+      l: Math.min(...samples),
+      c: samples[samples.length - 1],
+      v: Math.round(80 + brxNoise(bucket + 731) * 4200),
+    };
+  });
+}
+
 function initialQuote(i: (typeof INSTRUMENTS)[number]): Quote {
+  if (i.simulated) return makeBrxQuote(Date.now());
   return {
     sym: i.sym, price: 0, bid: 0, ask: 0, open24: 0,
     change: 0, high24: 0, low24: 0, spark: [], dir: 0, ts: 0, live: false,
@@ -182,6 +252,21 @@ function emit() {
   const wait = EMIT_GAP - (Date.now() - lastEmitAt);
   if (wait <= 0) flushEmit();
   else emitTimer = window.setTimeout(flushEmit, wait);
+}
+
+function updateBrxQuote() {
+  const previous = snapshot.quotes[BRX_SYM];
+  if (!previous) return;
+  const quote = makeBrxQuote(Date.now(), previous);
+  if (quote.ts === previous.ts) return;
+  snapshot = {
+    ...snapshot,
+    quotes: { ...snapshot.quotes, [BRX_SYM]: quote },
+    tick: snapshot.tick + 1,
+    ts: Math.max(snapshot.ts, quote.ts),
+  };
+  updateCachedCandles(BRX_SYM, quote);
+  emit();
 }
 
 function updateCachedCandles(sym: string, quote: Quote) {
@@ -399,6 +484,7 @@ async function discoverBiquoteSymbols(force = false): Promise<void> {
       const claimedAppSymbols = new Set(Object.values(nextMap));
 
       for (const instrument of INSTRUMENTS) {
+        if (instrument.simulated) continue;
         const candidates = [
           instrument.sym,
           ...(BIQUOTE_SYMBOL_ALIASES[instrument.sym] ?? []),
@@ -578,13 +664,17 @@ let started = false;
 function startMarketFeed() {
   if (started || typeof window === 'undefined') return;
   started = true;
+  updateBrxQuote();
   void refreshQuotes();
   void startBiquoteStream();
   window.setInterval(() => {
-    if (!document.hidden && Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
-  }, 15000);
+    if (document.hidden) return;
+    updateBrxQuote();
+    if (Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
+  }, 5000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
+      updateBrxQuote();
       if (Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
       void startBiquoteStream();
     }
@@ -594,6 +684,7 @@ startMarketFeed();
 
 /** Real OHLC history is loaded on demand; the one-candle fallback is the latest real quote, never fabricated history. */
 export function getCandles(sym: string, tf: TF, count = 90): Candle[] {
+  if (BY_SYM[sym]?.simulated) return makeBrxCandles(tf, count);
   const key = `${sym}|${tf}`;
   let cached = candleCache.get(key);
   if (!cached?.length) {
@@ -617,6 +708,7 @@ export function getCandles(sym: string, tf: TF, count = 90): Candle[] {
 export function prefetchCandles(sym: string, tf: TF = '15m') { if (BY_SYM[sym]) getCandles(sym, tf, 1); }
 
 export async function loadCandles(sym: string, tf: TF, count = 120, force = false): Promise<Candle[]> {
+  if (BY_SYM[sym]?.simulated) return makeBrxCandles(tf, count);
   const key = `${sym}|${tf}`;
   const cached = candleCache.get(key);
   const want = Math.max(count, MIN_FETCH);
