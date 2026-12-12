@@ -11,6 +11,7 @@ import { auth, useAuth, useIsGuest } from './store/auth';
 import { initializeAuth, onAuthStateChange } from './engine/auth';
 import { clock } from './lib/fmt';
 import { syncGiftCardSubscription } from './engine/plans';
+import { startProPlusWorkspaceSync } from './engine/workspace';
 import { AdPopup } from './ui/AdPopup';
 
 function useTheme() {
@@ -213,13 +214,26 @@ export default function App() {
 
   useEffect(() => {
     if (!authReady || !user) return;
-    void syncGiftCardSubscription();
+    let active = true;
+    let stopWorkspace: () => void = () => {};
+    const activate = async () => {
+      await syncGiftCardSubscription();
+      if (!active) return;
+      const stop = await startProPlusWorkspaceSync();
+      if (!active) stop();
+      else stopWorkspace = stop;
+    };
+    void activate();
     const onVisible = () => {
       if (document.visibilityState === 'visible') void syncGiftCardSubscription();
     };
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [authReady, user?.id]);
+    return () => {
+      active = false;
+      stopWorkspace();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [authReady, user?.id, s.sub?.plan, s.sub?.expiresAt]);
 
   useEffect(() => {
     const expiryCheck = window.setInterval(() => {

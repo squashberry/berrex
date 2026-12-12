@@ -59,6 +59,7 @@ export const COMPARE: CompareRow[] = [
   { label: 'Learning library', free: 'Basics', pro: 'Full', plus: 'Full + paths' },
   { label: 'High-strength signal alerts', free: false, pro: false, plus: true },
   { label: 'Early access', free: false, pro: false, plus: true },
+  { label: 'Cloud workspace sync', free: false, pro: false, plus: true },
   { label: 'Support', free: 'Standard', pro: 'Priority', plus: 'Priority' },
 ];
 
