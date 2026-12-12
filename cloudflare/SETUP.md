@@ -25,16 +25,11 @@ In the Cloudflare Pages project named `berrex`, create these bindings:
 
 The Pages Function derives the issuer from the actual request origin, so both production and branch-preview deployments use the correct cookie and JWT origin. The D1 schema and Better Auth's `user`, `session`, `account`, `verification`, and `jwks` tables are created by Better Auth's programmatic migrations on the first auth request.
 
-## Email verification
+## Email delivery and account recovery
 
-The sign-up, resend-code and password-reset screens use six-digit OTP codes (five-minute lifetime). Auth logic and OTP validation are handled by Better Auth in Cloudflare. Email delivery is a server-side adapter only; no mail credentials are exposed to browser JavaScript.
+BerreX intentionally sends no email. Signup is immediate and does not require email verification or OTP codes. The email entered at signup is used only as the account's login identifier; BerreX does not confirm that the user owns that inbox.
 
-The current sender integration expects these Cloudflare Pages secrets/variables:
-
-- `RESEND_API_KEY` — server-side secret.
-- `RESEND_FROM` — sender address on a verified sending domain.
-
-Do not use the existing sender domain while it is marked failed. Verify a suitable sender domain first, then add these values to both Pages environments. Until then, email verification and password-reset delivery are deliberately unavailable; do not disable verification to bypass this.
+There is no email-based password reset. Users who forget their password will need a separate recovery process, such as support-assisted identity review or a future authenticated recovery option. Do not add Resend, Cloudflare Email Sending, email sender secrets or OTP screens unless this product decision changes.
 
 ## Auth tokens for the existing BerreX AI Worker
 
@@ -51,5 +46,5 @@ Use the Cloudflare Pages site `https://berrex.pages.dev` and its `*.berrex.pages
 - Password hashes, account records, sessions, OTPs and JWT signing keys stay in the dedicated BerreX D1 database.
 - The browser receives only an HttpOnly, Secure session cookie and short-lived JWTs when calling the AI Worker.
 - The AI Worker validates JWT signatures using the public JWKS endpoint. It does not trust a user ID sent in a request body.
-- Never put `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, D1 credentials or service-role credentials in a `VITE_*` variable.
+- Never put `BETTER_AUTH_SECRET`, D1 credentials or service-role credentials in a `VITE_*` variable.
 - Do not configure Game4Gambia or SquashberryLibrary as a trusted origin or database.
