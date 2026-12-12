@@ -45,6 +45,13 @@ function isUuid(value) {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+function authErrorMessage(code) {
+  if (code === "AUTH_NOT_CONFIGURED") return "BerreX account services are not configured yet.";
+  if (code === "BERREX_MEMBERSHIP_REQUIRED") return "This account does not have active BerreX membership.";
+  if (code === "MEMBERSHIP_CHECK_FAILED") return "BerreX membership could not be verified. Please try again.";
+  return "Sign in to your BerreX account and try again.";
+}
+
 async function authenticateBerreXUser(request, env) {
   const baseUrl = String(env.BERREX_SUPABASE_URL || "").replace(/\/$/, "");
   const publishableKey = String(env.BERREX_SUPABASE_PUBLISHABLE_KEY || "");
@@ -235,9 +242,7 @@ export default {
       }
       const identity = await authenticateBerreXUser(request, env);
       if (identity.error) {
-        return json({ error: identity.error, message: identity.error === "AUTH_NOT_CONFIGURED"
-          ? "BerreX account services are not configured yet."
-          : "Sign in to your BerreX account and try again." }, identity.status, origin);
+        return json({ error: identity.error, message: authErrorMessage(identity.error) }, identity.status, origin);
       }
       try {
         // Never trust an installation ID supplied by the browser. A signed-in
@@ -265,9 +270,7 @@ export default {
     if (task === "trade-analysis") {
       const identity = await authenticateBerreXUser(request, env);
       if (identity.error) {
-        return json({ error: identity.error, message: identity.error === "AUTH_NOT_CONFIGURED"
-          ? "BerreX account services are not configured yet."
-          : "Sign in to your BerreX account to use AI analysis." }, identity.status, origin);
+        return json({ error: identity.error, message: authErrorMessage(identity.error) }, identity.status, origin);
       }
       try {
         quota = await reserveDailyAnalysis(identity.user.id);
