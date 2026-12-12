@@ -27,9 +27,11 @@ The Pages Function derives the issuer from the actual request origin, so both pr
 
 ## Email delivery and account recovery
 
-BerreX intentionally sends no email. Signup is immediate and does not require email verification or OTP codes. The email entered at signup is used only as the account's login identifier; BerreX does not confirm that the user owns that inbox.
+BerreX intentionally sends no email while `ENABLE_EMAIL_FLOWS` is false in `src/lib/features.ts`. Signup is immediate and does not require email verification or OTP codes. The email entered at signup is used only as the account's login identifier; BerreX does not confirm that the user owns that inbox.
 
-There is no email-based password reset. Users who forget their password will need a separate recovery process, such as support-assisted identity review or a future authenticated recovery option. Do not add Resend, Cloudflare Email Sending, email sender secrets or OTP screens unless this product decision changes.
+The verification and password-reset UI components remain in the codebase and registered for future use, but their entry points are hidden and navigation blocks access while the feature switch is off. No sender service, mail API key or email-sending binding is required.
+
+There is no email-based password reset while this switch is off. Users who forget their password will need a separate recovery process, such as support-assisted identity review or a future authenticated recovery option.
 
 ## Auth tokens for the existing BerreX AI Worker
 
