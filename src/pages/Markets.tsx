@@ -33,12 +33,12 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
   }, [q, cat, n.sort, s.watch, quotes]);
 
   const count = (c: string) => c === 'all' ? INSTRUMENTS.length : c === 'watch' ? s.watch.length : INSTRUMENTS.filter(i => i.cat === c).length;
-  const opts = (['all', 'watch', 'forex', 'crypto', 'metals', 'stocks', 'etfs', 'indices', 'commodities'] as const).map(id => ({ id, label: id === 'all' ? 'All' : id === 'watch' ? '★ Watchlist' : id === 'etfs' ? 'ETFs' : id[0].toUpperCase() + id.slice(1), count: count(id) }));
+  const opts = (['all', 'watch', 'forex', 'crypto', 'metals', 'stocks', 'etfs', 'indices', 'synthetics', 'commodities'] as const).map(id => ({ id, label: id === 'all' ? 'All' : id === 'watch' ? '★ Watchlist' : id === 'etfs' ? 'ETFs' : id === 'synthetics' ? 'Synthetic indices' : id[0].toUpperCase() + id.slice(1), count: count(id) }));
 
   return (
     <div className="page-scroll">
       <TopBar demo={demo} />
-      <div className="page-title"><h1>{demo ? 'Demo markets' : 'Markets'}</h1><small>{demo ? 'Pick a market to open a paper trade' : `Shared feed · ${INSTRUMENTS.length} instruments across 7 asset classes · BRX is a synthetic asset`}</small></div>
+      <div className="page-title"><h1>{demo ? 'Demo markets' : 'Markets'}</h1><small>{demo ? 'Pick a market to open a paper trade' : `Shared feed · ${INSTRUMENTS.length} instruments across 8 asset classes · ${INSTRUMENTS.filter(i => i.cat === 'synthetics').length} synthetic indices`}</small></div>
       <div className="search-box"><Icon name="search" size={19} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search assets" aria-label="Search assets" />
         {q && <button className="icon-btn" onClick={() => setQ('')} aria-label="Clear"><Icon name="x" size={16} sw={2.6} /></button>}
         <button className="circle-btn y sm" onClick={() => nav.sheet('sort')} aria-label="Sort"><Icon name="sliders" size={18} sw={2.2} /></button>
@@ -54,7 +54,7 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
           {list.map((i, k) => (
             <Fragment key={i.sym}>
             {!demo && k === 6 && <AdSlot slot="markets" />}
-            <AssetRow sym={i.sym} sub={i.simulated ? 'BRX/USD · Synthetic asset' : undefined} onClick={() => open(i.sym)} right={demo ? undefined : (
+            <AssetRow sym={i.sym} sub={i.simulated ? `${i.sym} · ${i.sym === 'BRX/USD' ? 'Synthetic asset' : 'Synthetic index'}` : undefined} onClick={() => open(i.sym)} right={demo ? undefined : (
               <span className={s.watch.includes(i.sym) ? 'star on' : 'star'} role="button" tabIndex={0} aria-label="Toggle watchlist" onClick={e => { e.stopPropagation(); toggleWatch(i.sym); }}><Icon name="star" size={18} fill={s.watch.includes(i.sym) ? 'currentColor' : 'none'} /></span>
             )} />
             </Fragment>
