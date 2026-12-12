@@ -750,7 +750,7 @@ export function getCandles(sym: string, tf: TF, count = 90): Candle[] {
 export function prefetchCandles(sym: string, tf: TF = '15m') { if (BY_SYM[sym]) getCandles(sym, tf, 1); }
 
 export async function loadCandles(sym: string, tf: TF, count = 120, force = false): Promise<Candle[]> {
-  if (BY_SYM[sym]?.simulated) return sym === BRX_SYM ? makeBrxCandles(tf, count) : makeSyntheticCandles(sym, tf, count);
+  if (BY_SYM[sym]?.simulated) return makeBrxCandles(tf, count);
   const key = `${sym}|${tf}`;
   const cached = candleCache.get(key);
   const want = Math.max(count, MIN_FETCH);
