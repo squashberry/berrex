@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LogoMark } from '../ui/Logo';
+import { ENABLE_EMAIL_FLOWS } from '../lib/features';
 import { Button, Field, Segmented } from '../ui/kit';
 import { Icon } from '../lib/icons';
 import { nav } from '../store/nav';
 import { auth } from '../store/auth';
 import { seedSample } from '../store/settings';
 import { toast } from '../store/toast';
-import { signIn, signUp, passwordScore, type AuthUser } from '../engine/auth';
+import { signIn, signUp, verifyEmail, resendCode, requestPasswordReset, confirmPasswordReset, passwordScore, type AuthUser } from '../engine/auth';
 
 type Mode = 'signin' | 'signup';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -64,7 +65,14 @@ export function AuthView({ initial = 'signin', onDone, onBack, onGuest, locked }
     setErr(''); setBusy('form');
     try {
       if (signup) {
-        finish(await signUp({ name: name.trim(), email: email.trim(), password: pw }), true, onDone);
+        const r = await signUp({ name: name.trim(), email: email.trim(), password: pw });
+        if (ENABLE_EMAIL_FLOWS && (r.needsVerification || !r.user)) {
+          nav.sheet('verify', { email: email.trim(), name: name.trim(), onDone });
+        } else if (r.user) {
+          finish(r.user, true, onDone);
+        } else {
+          throw new Error('BerreX could not start your account session. Please try again.');
+        }
       } else finish(await signIn({ email: email.trim(), password: pw }), false, onDone);
     } catch (e) { setErr(msg(e)); }
     finally { setBusy(null); }
@@ -87,6 +95,7 @@ export function AuthView({ initial = 'signin', onDone, onBack, onGuest, locked }
           <Field label="Email"><input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@email.com" /></Field>
           <Field label="Password"><PasswordInput value={pw} onChange={setPw} autoComplete={signup ? 'new-password' : 'current-password'} onEnter={() => void submit()} /></Field>
           {signup && <Strength pw={pw} />}
+          {!signup && ENABLE_EMAIL_FLOWS && <button type="button" className="link-btn forgot" onClick={() => nav.sheet('forgot', { email })}>Forgot password?</button>}
           {signup && <label className="check"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /><i><Icon name="check" size={14} sw={3.2} /></i><span>I agree to the Terms and understand BerreX is for learning and is <b>not financial advice</b>.</span></label>}
           {err && <p className="form-err" role="alert"><Icon name="info" size={16} sw={2.4} />{err}</p>}
           <Button full size="lg" type="submit" disabled={!valid || !!busy}>{busy === 'form' ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}</Button>
@@ -101,6 +110,81 @@ export function AuthView({ initial = 'signin', onDone, onBack, onGuest, locked }
 /** Page version: pushed from the sign-in prompt, closes itself when done. */
 export function AuthPage({ params }: { params?: { mode?: Mode } }) {
   return <AuthView initial={params?.mode ?? 'signin'} locked onBack={() => nav.pop()} onDone={() => nav.popToRoot()} />;
+}
+
+/* ───────── 6-digit verification ───────── */
+export function VerifySheet({ params, close }: { params: { email: string; name?: string; onDone: () => void }; close: () => void }) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [left, setLeft] = useState(30);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { const t = window.setTimeout(() => ref.current?.focus(), 350); return () => window.clearTimeout(t); }, []);
+  useEffect(() => { if (left <= 0) return; const t = window.setTimeout(() => setLeft(v => v - 1), 1000); return () => window.clearTimeout(t); }, [left]);
+
+  const verify = async (c = code) => {
+    if (c.length !== 6 || busy) return;
+    setErr(''); setBusy(true);
+    try { const u = await verifyEmail({ email: params.email, code: c, name: params.name }); close(); finish(u, true, params.onDone); }
+    catch (e) { setErr(msg(e)); setCode(''); ref.current?.focus(); }
+    finally { setBusy(false); }
+  };
+  const resend = async () => {
+    setErr('');
+    try { await resendCode(params.email); setLeft(30); toast.push({ title: 'Code sent', body: params.email, tone: 'info', icon: 'check' }); } catch (e) { setErr(msg(e)); }
+  };
+  return (
+    <div className="sheet-body"><div className="verify">
+      <span className="verify-ico"><Icon name="send" size={26} sw={2.2} /></span>
+      <h2>Check your email</h2>
+      <p>We sent a 6-digit code to <b>{params.email}</b>. Enter it below to finish creating your account.</p>
+      <div className={`otp ${err ? 'bad' : ''}`} onClick={() => ref.current?.focus()}>
+        {Array.from({ length: 6 }, (_, k) => <span key={k} className={`${code[k] ? 'filled' : ''} ${k === code.length ? 'cur' : ''}`}>{code[k] ?? ''}</span>)}
+        <input ref={ref} value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={6} aria-label="Verification code"
+          onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(v); setErr(''); if (v.length === 6) void verify(v); }} />
+      </div>
+      {err && <p className="form-err" role="alert"><Icon name="info" size={16} sw={2.4} />{err}</p>}
+      <Button full size="lg" disabled={code.length !== 6 || busy} onClick={() => void verify()}>{busy ? 'Verifying…' : 'Verify and continue'}</Button>
+      <p className="verify-resend">{left > 0 ? <>Resend code in <b>0:{String(left).padStart(2, '0')}</b></> : <>Did not get it? <button className="link-btn" onClick={() => void resend()}>Resend code</button></>}</p>
+    </div></div>
+  );
+}
+
+/* ───────── forgot password ───────── */
+export function ForgotSheet({ params, close }: { params?: { email?: string }; close: () => void }) {
+  const [step, setStep] = useState<'email' | 'reset' | 'done'>('email');
+  const [email, setEmail] = useState(params?.email ?? '');
+  const [code, setCode] = useState('');
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const run = async (f: () => Promise<void>, next: typeof step) => { setErr(''); setBusy(true); try { await f(); setStep(next); } catch (e) { setErr(msg(e)); } finally { setBusy(false); } };
+
+  if (step === 'done') return (
+    <div className="sheet-body"><div className="verify"><span className="verify-ico ok"><Icon name="check" size={28} sw={3} /></span><h2>Password updated</h2><p>You can now sign in with your new password.</p><Button full size="lg" onClick={close}>Back to sign in</Button></div></div>
+  );
+  return (
+    <div className="sheet-body"><div className="verify">
+      <span className="verify-ico"><Icon name="lock" size={26} sw={2.2} /></span>
+      <h2>{step === 'email' ? 'Reset your password' : 'Choose a new password'}</h2>
+      <p>{step === 'email' ? 'Enter your account email and we will send you a code.' : <>Enter the code we sent to <b>{email}</b> and pick a new password.</>}</p>
+      {step === 'email' ? (
+        <>
+          <Field label="Email"><input className="input" type="email" inputMode="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@email.com" /></Field>
+          {err && <p className="form-err" role="alert"><Icon name="info" size={16} sw={2.4} />{err}</p>}
+          <Button full size="lg" disabled={!EMAIL.test(email.trim()) || busy} onClick={() => void run(() => requestPasswordReset(email.trim()), 'reset')}>{busy ? 'Sending…' : 'Send code'}</Button>
+        </>
+      ) : (
+        <>
+          <Field label="6-digit code"><input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="123456" /></Field>
+          <Field label="New password"><PasswordInput value={pw} onChange={setPw} autoComplete="new-password" placeholder="New password" /></Field>
+          <Strength pw={pw} />
+          {err && <p className="form-err" role="alert"><Icon name="info" size={16} sw={2.4} />{err}</p>}
+          <Button full size="lg" disabled={code.length !== 6 || !passwordScore(pw).ok || busy} onClick={() => void run(() => confirmPasswordReset({ email: email.trim(), code, password: pw }), 'done')}>{busy ? 'Saving…' : 'Update password'}</Button>
+        </>
+      )}
+    </div></div>
+  );
 }
 
 /* ───────── "Sign in to continue" prompt for guests ───────── */
