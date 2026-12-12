@@ -93,7 +93,7 @@ async function authenticateBerreXUser(request) {
   if (!isAllowedOrigin(origin)) return { error: "AUTH_ORIGIN_NOT_ALLOWED", status: 403 };
   const authOrigin = new URL(origin).origin;
   const authorization = request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return { error: "UNAUTHORIZED", status: 401 };
 
   try {
