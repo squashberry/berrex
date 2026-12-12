@@ -191,7 +191,7 @@ export default function App() {
       stopListening = onAuthStateChange((nextUser, event) => {
         if (!active) return;
         if (nextUser) auth.setUser(nextUser);
-        else if (event === 'SIGNED_OUT' || event === 'USER_DELETED') auth.clear();
+        else if (event === 'SIGNED_OUT') auth.clear();
       });
     } catch {
       // Missing BerreX project variables are surfaced by the auth form.
