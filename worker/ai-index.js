@@ -318,7 +318,7 @@ export default {
 
     let quota = null;
     if (task === "trade-analysis") {
-      const identity = await authenticateBerreXUser(request, env);
+      const identity = await authenticateBerreXUser(request);
       if (identity.error) {
         return json({ error: identity.error, message: authErrorMessage(identity.error) }, identity.status, origin);
       }
