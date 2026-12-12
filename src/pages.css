@@ -362,3 +362,61 @@
 .al-perks { display: grid; gap: 6px; justify-items: start; width: 100%; padding: 2px 6px; } .al-perks span { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; } .al-perks svg { flex: none; padding: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--ysoft); color: #7a5c00; box-sizing: border-box; }
 .al-later { height: 40px; padding: 0 18px; border-radius: 20px; color: var(--muted); font-size: 14px; font-weight: 800; } .al-later:active { transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) { .al-lock, .auto-signal.on .as-ico, .pro-badge::after { animation: none; } }
+
+/* ───────── Bottom bars stay at the bottom edge on phones ─────────
+   A sticky bar inside a padded scroller measures from the padding line, so the old
+   110px of bottom padding lifted it ~125px above the screen edge. The bar now
+   sits in the flow at the end of the page and sticks 14px from the real edge. */
+.page .page-scroll.with-bar { padding-bottom: 0; }
+.page-scroll.with-bar > .action-bar { bottom: calc(14px + env(safe-area-inset-bottom)); margin-bottom: calc(14px + env(safe-area-inset-bottom)); }
+
+/* ───────── Sign in / create account ───────── */
+.auth-body > * { flex-shrink: 0; }
+.page > .auth { position: absolute; inset: 0; }
+.auth2 .auth-body { gap: 14px; padding-bottom: calc(30px + env(safe-area-inset-bottom)); }
+.auth-hero { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 4px 8px 2px; }
+.auth-hero h1 { font-size: 27px; } .auth-hero p { font-size: 13.5px; line-height: 1.5; color: var(--muted); font-weight: 500; max-width: 320px; }
+.auth-logo { display: grid; place-items: center; width: 92px; height: 92px; border-radius: 30px; background: var(--card); box-shadow: var(--shadow), 0 0 0 6px color-mix(in srgb, var(--y) 22%, transparent); animation: markFloat 3.4s ease-in-out infinite; }
+.auth-form { display: grid; gap: 14px; }
+.pw-wrap { position: relative; } .pw-wrap .input { padding-right: 52px; }
+.pw-eye { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
+.pw-strength { display: grid; gap: 6px; margin-top: -4px; }
+.pw-bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .pw-bars i { height: 6px; border-radius: 3px; background: var(--bg); transition: background .3s, transform .3s var(--ease); }
+.pw-bars i.on { background: var(--down); } .pw-bars i.on.s2 { background: #F59E0B; } .pw-bars i.on.s3 { background: #84CC16; } .pw-bars i.on.s4 { background: var(--up); }
+.pw-strength small { font-size: 12px; font-weight: 700; color: var(--muted); }
+.pw-strength ul { display: flex; flex-wrap: wrap; gap: 4px 12px; list-style: none; padding: 0; margin: 0; } .pw-strength li { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; color: var(--muted); } .pw-strength li svg { padding: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); box-sizing: border-box; } .pw-strength li.ok { color: var(--up); } .pw-strength li.ok svg { background: var(--up); color: #fff; }
+.link-btn.forgot { justify-self: end; margin-top: -6px; font-size: 13px; font-weight: 800; }
+.form-err { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 16px; background: color-mix(in srgb, var(--down) 12%, var(--card)); color: var(--down); font-size: 13px; line-height: 1.4; font-weight: 700; animation: alShake2 .4s var(--ease); } .form-err svg { flex: none; margin-top: 1px; }
+@keyframes alShake2 { 25% { transform: translateX(-5px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }
+.social-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.social-btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 50px; border-radius: 25px; background: var(--card); box-shadow: var(--shadow-sm), 0 0 0 1px var(--line); font-size: 15px; font-weight: 800; transition: transform .2s var(--ease); } .social-btn:active { transform: scale(.97); } .social-btn:disabled { opacity: .6; }
+.social-btn i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); font-style: normal; font-size: 13px; font-weight: 800; }
+.guest-btn { display: grid; gap: 2px; justify-items: center; padding: 10px; border-radius: 20px; font-size: 15px; font-weight: 800; } .guest-btn small { font-size: 12px; font-weight: 600; color: var(--muted); } .guest-btn:active { background: var(--bg); }
+.auth-foot { text-align: center; font-size: 13.5px; color: var(--muted); font-weight: 600; } .auth-foot .link-btn { font-weight: 800; }
+
+/* verification and reset sheets */
+.verify { display: grid; gap: 14px; justify-items: stretch; text-align: center; padding-top: 6px; }
+.verify h2 { font-size: 22px; letter-spacing: -.02em; } .verify > p { font-size: 13.5px; line-height: 1.5; color: var(--muted); font-weight: 500; } .verify > p b { color: var(--ink); }
+.verify-ico { justify-self: center; width: 60px; height: 60px; border-radius: 22px; display: grid; place-items: center; background: var(--gloss); color: #111; box-shadow: 0 14px 24px -12px rgba(255, 180, 0, .9); } .verify-ico.ok { background: var(--up); color: #fff; box-shadow: 0 14px 24px -12px rgba(22, 163, 74, .8); }
+.verify .field { text-align: left; }
+.otp { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; cursor: text; }
+.otp span { height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--card); box-shadow: 0 0 0 1.5px var(--line) inset; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; transition: box-shadow .2s, background .2s; }
+.otp span.filled { background: var(--card); box-shadow: 0 0 0 2px var(--y2) inset; } .otp span.cur { box-shadow: 0 0 0 2px var(--ink) inset; background: var(--card); }
+.otp.bad span { box-shadow: 0 0 0 2px var(--down) inset; animation: alShake2 .4s var(--ease); }
+.otp input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
+.verify-resend { font-size: 13px; font-weight: 600; color: var(--muted); } .verify-resend b { color: var(--ink); font-variant-numeric: tabular-nums; } .verify-resend .link-btn { font-weight: 800; }
+
+/* guests: locked tabs and sign-in prompt */
+.tab-ico { position: relative; }
+.tab-lock { position: absolute; right: -7px; top: -5px; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; background: #111; color: var(--y); box-shadow: 0 0 0 2px var(--card); font-style: normal; }
+.fab-core { position: relative; } .fab-lock { position: absolute; right: -2px; top: -2px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #111; color: var(--y); box-shadow: 0 0 0 3px var(--bg); font-style: normal; }
+.guest-banner { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 26px; background: var(--card); box-shadow: var(--shadow-sm); position: relative; overflow: hidden; }
+.guest-banner::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--gloss); }
+.gb-ico { flex: none; width: 40px; height: 40px; border-radius: 15px; display: grid; place-items: center; background: #111; color: var(--y); }
+.gb-text { flex: 1; min-width: 0; display: grid; gap: 2px; } .gb-text b { font-size: 14px; } .gb-text small { font-size: 12px; line-height: 1.35; color: var(--muted); font-weight: 500; }
+.guest-banner button { flex: none; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--gloss); color: #111; font-size: 13.5px; font-weight: 800; box-shadow: 0 8px 14px -8px rgba(255, 180, 0, .95); } .guest-banner button:active { transform: scale(.95); }
+.auth-gate { gap: 10px; }
+.gate-hero { position: relative; display: grid; place-items: center; width: 104px; height: 104px; border-radius: 34px; background: var(--bg); margin-bottom: 2px; animation: markFloat 3.4s ease-in-out infinite; }
+.gate-lock { position: absolute; right: -6px; bottom: -4px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #111; color: var(--y); box-shadow: 0 0 0 4px var(--card); }
+.gate-perks { display: grid; gap: 6px; justify-items: start; width: 100%; padding: 2px 6px 4px; } .gate-perks span { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; text-align: left; } .gate-perks svg { flex: none; padding: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--ysoft); color: #7a5c00; box-sizing: border-box; }
+@media (prefers-reduced-motion: reduce) { .auth-logo, .gate-hero, .form-err, .otp.bad span { animation: none; } }

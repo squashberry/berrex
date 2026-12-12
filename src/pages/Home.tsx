@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { TopBar } from '../ui/shared';
 import { AdSlot, Adsterra300x250 } from '../ui/AdSlot';
 import { AssetRow, Button, Delta, RoundAction, SectionHead, Empty, useCountUp, AssetIcon, Stat } from '../ui/kit';
@@ -7,7 +7,8 @@ import { Icon, type IconName } from '../lib/icons';
 import { nav } from '../store/nav';
 import { useSettings, settings } from '../store/settings';
 import { usePortfolio } from '../store/portfolio';
-import { useMarket } from '../engine/market';
+import { useMarket, prefetchCandles } from '../engine/market';
+import { useIsGuest } from '../store/auth';
 import { calendar, stories } from '../engine/content';
 import { useLiveData } from '../engine/live';
 import { useAccount } from '../store/demo';
@@ -94,6 +95,16 @@ function PromoCarousel() {
   );
 }
 
+function GuestBanner() {
+  return (
+    <section className="guest-banner">
+      <span className="gb-ico"><Icon name="lock" size={20} sw={2.4} /></span>
+      <span className="gb-text"><b>You are browsing as a guest</b><small>Sign in to unlock markets, demo trading, AI Analyse and alerts.</small></span>
+      <button onClick={() => nav.push('auth', { mode: 'signin' })}>Sign in</button>
+    </section>
+  );
+}
+
 export function Home() {
   const s = useSettings();
   const m = useMarket();
@@ -106,13 +117,23 @@ export function Home() {
   }, [quotes]);
   const news = useMemo(() => stories().slice(0, 3), [quotes, live.newsUpdatedAt]);
   const events = useMemo(() => calendar().slice(0, 3), [live.calendarUpdatedAt]);
+  const guest = useIsGuest();
   const watch = s.watch.filter(w => quotes[w]).slice(0, 5);
+  // Warm the chart cache for the markets people are most likely to open next.
+  useEffect(() => {
+    const run = () => ['XAU/USD', 'EUR/USD', 'BTC/USD', ...s.watch].filter((x, k, all) => all.indexOf(x) === k).slice(0, 4).forEach(x => prefetchCandles(x));
+    const w = window as any;
+    const id = typeof w.requestIdleCallback === 'function' ? w.requestIdleCallback(run, { timeout: 3000 }) : window.setTimeout(run, 1200);
+    return () => { if (typeof w.cancelIdleCallback === 'function') w.cancelIdleCallback(id); else window.clearTimeout(id); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const name = s.profile?.name?.split(' ')[0] ?? 'trader';
   const mood = breadth.value > 0.35 ? 'Greed' : breadth.value > 0.1 ? 'Optimistic' : breadth.value < -0.35 ? 'Fear' : breadth.value < -0.1 ? 'Cautious' : 'Neutral';
 
   return (
     <div className="page-scroll">
       <TopBar />
+      {guest && <GuestBanner />}
       <div className="hero-copy">
         <small>{greeting()}, {name} 👋</small>
         <h1>Invest Smart, Grow Financially</h1>

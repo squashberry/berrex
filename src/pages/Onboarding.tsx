@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { LogoMark, Wordmark } from '../ui/Logo';
-import { Button, Field, Toggle, Delta, AssetIcon } from '../ui/kit';
+import { Button, Delta, AssetIcon } from '../ui/kit';
 import { Icon } from '../lib/icons';
 import { Sparkline, Gauge } from '../ui/charts';
-import { settings, seedSample, AVATARS } from '../store/settings';
 import { useQuote } from '../engine/market';
 import { usd } from '../lib/fmt';
 
@@ -81,41 +80,6 @@ export function Welcome({ onDone }: { onDone: () => void }) {
       <div className="welcome-foot">
         <div className="dots">{SLIDES.map((_, k) => <button key={k} className={k === i ? 'on' : ''} aria-label={`Slide ${k + 1}`} onClick={() => go(k)} />)}</div>
         <Button full size="lg" icon={last ? 'rocket' : undefined} onClick={() => (last ? onDone() : go(i + 1))}>{last ? 'Get started' : 'Next'}</Button>
-      </div>
-    </div>
-  );
-}
-
-export function CreateProfile({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [sample, setSample] = useState(true);
-  const [agree, setAgree] = useState(false);
-  const [avatar, setAvatar] = useState(0);
-  const valid = name.trim().length >= 2 && /.+@.+\..+/.test(email) && agree;
-  const finish = (guest: boolean) => {
-    settings.set({ profile: { name: guest ? 'Guest' : name.trim(), email: guest ? '' : email.trim(), avatar, joined: Date.now() } });
-    if (sample) seedSample();
-    onDone();
-  };
-  return (
-    <div className="auth">
-      <header className="auth-head">
-        <button className="circle-btn" onClick={onBack} aria-label="Back"><Icon name="chevL" size={20} sw={2.6} /></button>
-        <b>Create Account</b><span className="ph-spacer" />
-      </header>
-      <div className="auth-body">
-        <h1>We provide a full range of forex and crypto trading services for you.</h1>
-        <div className="avatar-row">
-          {AVATARS.map((c, k) => <button key={c} className={k === avatar ? 'av on' : 'av'} style={{ background: c, color: c === '#FFDD2A' ? '#111' : '#fff' }} onClick={() => setAvatar(k)} aria-label={`Avatar colour ${k + 1}`}>{(name.trim()[0] ?? 'B').toUpperCase()}</button>)}
-        </div>
-        <Field label="Your name"><input className="input" autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="Alex Morgan" /></Field>
-        <Field label="Your email" hint="Stored on this device only. No password is needed."><input className="input" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@email.com" /></Field>
-        <div className="row-toggle"><span><b>Start with a sample portfolio</b><small>Explore the Wallet with example holdings. Remove any time.</small></span><Toggle on={sample} onChange={setSample} label="Sample portfolio" /></div>
-        <label className="check"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /><i><Icon name="check" size={14} sw={3.2} /></i><span>I understand BerreX shows <b>simulated prices</b> for learning and is not financial advice.</span></label>
-        <Button full size="lg" disabled={!valid} onClick={() => finish(false)}>Create account</Button>
-        <div className="or"><span>or</span></div>
-        <Button full kind="ghost" size="lg" icon="user" onClick={() => finish(true)}>Continue as guest</Button>
       </div>
     </div>
   );

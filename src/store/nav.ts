@@ -1,5 +1,7 @@
 import { createStore } from './create';
 import { uid, buzz } from '../lib/fmt';
+import { auth } from './auth';
+import { prefetchCandles } from '../engine/market';
 
 export type Route = { key: string; name: string; params?: any; leaving?: boolean };
 export type Mode = 'main' | 'demo';
@@ -9,17 +11,42 @@ type NavState = { mode: Mode; tabs: Record<Mode, string>; stack: Route[]; sheets
 const store = createStore<NavState>(null, { mode: 'main', tabs: { main: 'home', demo: 'dhome' }, stack: [], sheets: [], fx: null, cat: 'all', sort: 'default', dcat: 'all' });
 export const useNav = () => store.use();
 
+/**
+ * Guests can see the Home screen and charts, nothing else. Every route, sheet and
+ * tab goes through these lists, so a locked feature opens the sign-in prompt
+ * instead of its screen, wherever the button is.
+ */
+const GUEST_TABS = new Set(['home']);
+const GUEST_PAGES = new Set(['asset', 'chart', 'auth']);
+const GUEST_SHEETS = new Set(['authgate', 'verify', 'forgot', 'indicators', 'chartset', 'tip', 'riskNotice']);
+const FEATURE: Record<string, string> = {
+  markets: 'Markets', wallet: 'your Wallet', profile: 'your Profile', analyse: 'AI Analyse', trade: 'trade plans', plans: 'plans and subscriptions',
+  news: 'market news', calendar: 'the economic calendar', learn: 'Learn', lesson: 'lessons', tools: 'trading tools', risk: 'the risk calculator', heatmap: 'the heatmap', alerts: 'price alerts', compare: 'market compare',
+  notifications: 'notifications', search: 'search', alert: 'price alerts', converter: 'the converter', holding: 'your holdings', editProfile: 'your profile', theme: 'themes', dpicker: 'demo trading', dorder: 'demo trading', demo: 'the Demo Arena',
+};
+const label = (name: string) => FEATURE[name] ?? 'this feature';
+const guest = () => !auth.isSignedIn();
+
 const OUT = 300;
 const wait = (ms: number, f: () => void) => window.setTimeout(f, ms);
 
 export const nav = {
   get: store.get,
+  /** Returns true when signed in; otherwise opens the sign-in prompt and returns false. */
+  requireAuth(feature: string) {
+    if (!guest()) return true;
+    nav.sheet('authgate', { feature });
+    return false;
+  },
   tab(name: string) {
     const s = store.get();
+    if (guest() && !GUEST_TABS.has(name)) { nav.sheet('authgate', { feature: label(name) }); return; }
     buzz(6);
     store.set({ tabs: { ...s.tabs, [s.mode]: name }, stack: [], sheets: [] });
   },
   push(name: string, params?: any) {
+    if (guest() && !GUEST_PAGES.has(name)) { nav.sheet('authgate', { feature: label(name) }); return; }
+    if ((name === 'asset' || name === 'chart') && params?.sym) prefetchCandles(params.sym);
     const s = store.get();
     const top = s.stack.at(-1);
     if (top && top.name === name && JSON.stringify(top.params) === JSON.stringify(params) && !top.leaving) return;
@@ -46,6 +73,7 @@ export const nav = {
     wait(OUT, () => store.set({ stack: [] }));
   },
   sheet(name: string, params?: any) {
+    if (guest() && !GUEST_SHEETS.has(name)) { const feature = label(name); name = 'authgate'; params = { feature }; }
     buzz(8);
     store.set(s => ({ sheets: [...s.sheets, { key: uid(), name, params }] }));
   },
@@ -68,12 +96,13 @@ export const nav = {
   },
   switchMode(mode: Mode) {
     if (store.get().fx) return;
+    if (mode === 'demo' && guest()) { nav.sheet('authgate', { feature: label('demo') }); return; }
     store.set({ fx: mode });
     wait(520, () => store.set({ mode, stack: [], sheets: [] }));
     wait(1250, () => store.set({ fx: null }));
   },
   /** jump to a main-mode destination from anywhere */
-  goMarkets(cat = 'all') { store.set(s => ({ cat, tabs: { ...s.tabs, main: 'markets' }, stack: [], sheets: [] })); },
+  goMarkets(cat = 'all') { if (guest()) { nav.sheet('authgate', { feature: label('markets') }); return; } store.set(s => ({ cat, tabs: { ...s.tabs, main: 'markets' }, stack: [], sheets: [] })); },
   setCat(cat: string) { store.set({ cat }); },
   setDemoCat(dcat: string) { store.set({ dcat }); },
   setSort(sort: SortKey) { store.set({ sort }); },

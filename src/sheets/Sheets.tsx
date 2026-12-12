@@ -8,6 +8,8 @@ import { fmtPrice, toUsd, useMarket, market } from '../engine/market';
 import { stories, TIPS } from '../engine/content';
 import { useLiveData } from '../engine/live';
 import { nav, useNav, type SortKey } from '../store/nav';
+import { auth } from '../store/auth';
+import { signOut } from '../engine/auth';
 import { settings, useSettings, addAlert, savePlan, AVATARS } from '../store/settings';
 import { closeAll, cancelPending, resetDemo } from '../store/demo';
 import { toast } from '../store/toast';
@@ -317,6 +319,7 @@ export function TipDialog({ params, close }: P) {
 export function ConfirmDialog({ params, close }: P) {
   const run = () => {
     switch (params.action) {
+      case 'signout': void signOut().finally(() => { auth.clear(); nav.closeAllSheets(); nav.popToRoot(); nav.tab('home'); toast.push({ title: 'Signed out', body: 'You are browsing as a guest', tone: 'info', icon: 'check' }); }); return;
       case 'clearHoldings': settings.set({ holdings: [], sample: false }); break;
       case 'removeHolding': settings.set(s => ({ holdings: s.holdings.filter(h => h.id !== params.arg) })); if (params.closeParent) { nav.closeAllSheets(); toast.push({ title: 'Holding removed', tone: 'info', icon: 'trash' }); return; } break;
       case 'resetDemo': resetDemo(); toast.push({ title: 'Demo account reset', body: 'Back to $10,000', tone: 'ok', icon: 'refresh' }); break;

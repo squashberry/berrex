@@ -8,6 +8,7 @@ import { Asset } from './pages/Asset';
 import { TradePlan } from './pages/TradePlan';
 import { News, Calendar, Learn, Lesson, ToolsHub, RiskCalc, Heatmap, AlertsPage, Compare } from './pages/Discover';
 import { Plans, SubscribeSheet, CurrencySheet } from './pages/Plans';
+import { AuthPage, VerifySheet, ForgotSheet, AuthGateDialog } from './pages/Auth';
 import { ChartPage, IndicatorsSheet, ChartSettingsSheet } from './pages/ChartPage';
 import { Analyse, AnalysePicker, AiInfoSheet, AiLimitDialog } from './pages/Analyse';
 import { DemoHome, DemoMarkets, DemoPositions, DemoHistory, DemoAsset, Achievements } from './pages/Demo';
@@ -17,7 +18,7 @@ import { DPicker, DOrder, DManage, DTopUp, DLeverage, DTrade, DBadge, DAccount }
 type PageC = ComponentType<{ params: any }>;
 export const PAGES: Record<string, PageC> = {
   home: Home, markets: Markets, wallet: Wallet, profile: Profile,
-  asset: Asset, trade: TradePlan, news: News, calendar: Calendar, learn: Learn, lesson: Lesson, tools: ToolsHub, risk: RiskCalc, heatmap: Heatmap, alerts: AlertsPage, compare: Compare, analyse: Analyse, chart: ChartPage, plans: Plans,
+  asset: Asset, trade: TradePlan, news: News, calendar: Calendar, learn: Learn, lesson: Lesson, tools: ToolsHub, risk: RiskCalc, heatmap: Heatmap, alerts: AlertsPage, compare: Compare, analyse: Analyse, chart: ChartPage, plans: Plans, auth: AuthPage as any,
   dhome: DemoHome, dmarkets: DemoMarkets, dpositions: DemoPositions, dhistory: DemoHistory, dasset: DemoAsset, badges: Achievements,
 };
 
@@ -34,6 +35,9 @@ export const SHEETS: Record<string, { C: SheetC; kind?: 'sheet' | 'dialog' | 'fu
   review: { C: ReviewSheet },
   success: { C: SuccessDialog, kind: 'dialog' },
   ailimit: { C: AiLimitDialog as any, kind: 'dialog' },
+  authgate: { C: AuthGateDialog as any, kind: 'dialog' },
+  verify: { C: VerifySheet as any },
+  forgot: { C: ForgotSheet as any },
   tip: { C: TipDialog, kind: 'dialog' },
   confirm: { C: ConfirmDialog, kind: 'dialog' },
   theme: { C: ThemeSheet },

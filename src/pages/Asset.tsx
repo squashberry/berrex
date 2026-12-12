@@ -9,7 +9,7 @@ import { analyse, insight } from '../engine/ta';
 import { stories } from '../engine/content';
 import { nav } from '../store/nav';
 import { useSettings, toggleWatch } from '../store/settings';
-import { useMarket } from '../engine/market';
+import { market } from '../engine/market';
 import { compact, usd, pct, ago } from '../lib/fmt';
 
 export function axisLabels(series: { t: number }[], range: Range | string) {
@@ -77,18 +77,17 @@ export function Asset({ params }: { params: { sym: string } }) {
   const i = BY_SYM[sym];
   const q = useQuote(sym);
   const s = useSettings();
-  const { quotes } = useMarket();
   const watched = s.watch.includes(sym);
   const holding = s.holdings.find(h => h.sym === sym);
   const alerts = s.alerts.filter(a => a.sym === sym && !a.firedAt);
 
-  const related = useMemo(() => stories(quotes).filter(x => x.sym === sym).slice(0, 1), [sym, quotes]);
+  const related = useMemo(() => stories(market.get().quotes).filter(x => x.sym === sym).slice(0, 1), [sym]);
   const vol = useMemo(() => getCandles(sym, '1h', 24).reduce((a, c) => a + c.v, 0) * (i.cat === 'forex' ? 1800 : i.cat === 'crypto' ? 900 : 260), [sym]);
   const spreadPips = (q.ask - q.bid) / i.pip;
   return (
     <div className="page-scroll with-bar">
       <PageHeader title={i.name} sub={`${sym} · ${i.cat}`} right={
-        <button className={watched ? 'circle-btn on' : 'circle-btn'} onClick={() => toggleWatch(sym)} aria-label="Toggle watchlist" aria-pressed={watched}><Icon name="star" size={20} fill={watched ? 'currentColor' : 'none'} /></button>} />
+        <button className={watched ? 'circle-btn on' : 'circle-btn'} onClick={() => { if (nav.requireAuth('your watchlist')) toggleWatch(sym); }} aria-label="Toggle watchlist" aria-pressed={watched}><Icon name="star" size={20} fill={watched ? 'currentColor' : 'none'} /></button>} />
       <section className="asset-hero">
         <AssetIcon sym={sym} size={52} />
         <div className="ah-price"><small>Current price</small><b><LivePrice sym={sym} dollar={i.cat !== 'forex'} size={34} /></b></div>

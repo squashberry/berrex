@@ -84,6 +84,7 @@ export function Profile() {
         <Row icon="shield" title="Risk notice" sub="Please read before trading" onClick={() => nav.sheet('riskNotice')} />
         <Row icon="info" title="BerreX 2.0" sub="Simulated prices · built for learning" />
         <Row icon="trash" title="Reset demo account" sub="Back to $10,000" onClick={() => nav.sheet('confirm', { title: 'Reset the demo account?', text: 'Positions, orders and history will be cleared and your balance returns to $10,000.', ok: 'Reset', danger: true, action: 'resetDemo' })} />
+        <Row icon="logout" title="Sign out" sub={s.profile?.email || 'Back to guest mode'} onClick={() => nav.sheet('confirm', { title: 'Sign out?', text: 'You will go back to guest mode and can only view Home and charts until you sign in again.', ok: 'Sign out', danger: true, action: 'signout' })} />
         <Row icon="logout" title="Erase all data" sub="Profile, watchlist, wallet and demo" onClick={() => nav.sheet('confirm', { title: 'Erase everything?', text: 'This clears all BerreX data stored on this device and restarts the app.', ok: 'Erase & restart', danger: true, action: 'erase' })} />
       </div>
       <p className="fine">BerreX is an educational app. Quotes are simulated and orders are never sent to a broker.</p>

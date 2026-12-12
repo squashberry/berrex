@@ -101,6 +101,52 @@ const listeners = new Set<() => void>();
 const candleCache = new Map<string, Candle[]>();
 const candleRequests = new Map<string, Promise<Candle[]>>();
 const candleRetryAt = new Map<string, number>();
+const candleFetchedAt = new Map<string, number>();
+const candleLoadedCount = new Map<string, number>();
+const sliceCache = new Map<string, { src: Candle[]; n: number; last: string; out: Candle[] }>();
+/** One generous fetch per market and timeframe, so opening the full chart never triggers a second download. */
+const MIN_FETCH = 300;
+const STALE_MS = 90_000;
+const STORE_PREFIX = 'berrex2:cc:';
+const STORE_INDEX = 'berrex2:cc:index';
+const STORE_MAX = 10;
+const STORE_TTL = 24 * 3600 * 1000;
+
+/** Last-known candles are kept on the device so a chart can paint instantly while fresh data loads. */
+function readStoredCandles(key: string): Candle[] | null {
+  try {
+    const raw = localStorage.getItem(STORE_PREFIX + key);
+    if (!raw) return null;
+    const { at, rows } = JSON.parse(raw);
+    if (!Array.isArray(rows) || !rows.length || Date.now() - Number(at) > STORE_TTL) return null;
+    candleFetchedAt.set(key, Number(at) || 0);
+    return rows.map((r: number[]) => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] }));
+  } catch { return null; }
+}
+function storeCandles(key: string, rows: Candle[]) {
+  const run = () => {
+    try {
+      localStorage.setItem(STORE_PREFIX + key, JSON.stringify({ at: Date.now(), rows: rows.slice(-MIN_FETCH).map(c => [c.t, c.o, c.h, c.l, c.c, c.v]) }));
+      let idx: string[] = [];
+      try { idx = JSON.parse(localStorage.getItem(STORE_INDEX) || '[]'); } catch { idx = []; }
+      idx = [...idx.filter(k => k !== key), key];
+      while (idx.length > STORE_MAX) { const old = idx.shift()!; localStorage.removeItem(STORE_PREFIX + old); }
+      localStorage.setItem(STORE_INDEX, JSON.stringify(idx));
+    } catch { /* storage full or blocked: the chart still works */ }
+  };
+  const w = window as any;
+  if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(run, { timeout: 2000 }); else setTimeout(run, 50);
+}
+/** Same array back while nothing changed, so charts do not recompute on unrelated ticks. */
+function sliceCached(key: string, rows: Candle[], count: number): Candle[] {
+  const l = rows[rows.length - 1];
+  const sig = `${rows.length}|${l?.t}|${l?.h}|${l?.l}|${l?.c}`;
+  const hit = sliceCache.get(key + '#' + count);
+  if (hit && hit.src === rows && hit.last === sig) return hit.out;
+  const out = rows.slice(-count);
+  sliceCache.set(key + '#' + count, { src: rows, n: count, last: sig, out });
+  return out;
+}
 const quoteBatchRequests = new Map<string, Promise<void>>();
 let lastSnapshotFetchAt = 0;
 let biquoteConnection: SignalRConnection | null = null;
@@ -122,7 +168,21 @@ let snapshot: Market = {
   quotes: initialQuotes, tick: 0, ts: 0, status: 'loading', provider: 'Yahoo Finance',
 };
 
-function emit() { listeners.forEach(listener => listener()); }
+/**
+ * Quote ticks arrive many times a second across ~160 markets. Notifying every
+ * subscriber on each one makes phones redraw charts and lists constantly, so
+ * updates are batched: at most one notification every EMIT_GAP ms.
+ */
+const EMIT_GAP = 300;
+let lastEmitAt = 0;
+let emitTimer = 0;
+function flushEmit() { emitTimer = 0; lastEmitAt = Date.now(); listeners.forEach(listener => listener()); }
+function emit() {
+  if (emitTimer) return;
+  const wait = EMIT_GAP - (Date.now() - lastEmitAt);
+  if (wait <= 0) flushEmit();
+  else emitTimer = window.setTimeout(flushEmit, wait);
+}
 
 function updateCachedCandles(sym: string, quote: Quote) {
   if (!quote.live || quote.price <= 0 || quote.ts <= 0) return;
@@ -154,7 +214,11 @@ export const market = {
 };
 
 export function useMarket() { return useSyncExternalStore(market.subscribe, market.get); }
-export function useQuote(sym: string) { return useMarket().quotes[sym] ?? initialQuotes[BY_SYM[sym] ? sym : INSTRUMENTS[0].sym]; }
+/** Re-renders only when this symbol's own quote changes, not on every market tick. */
+export function useQuote(sym: string) {
+  const key = BY_SYM[sym] ? sym : INSTRUMENTS[0].sym;
+  return useSyncExternalStore(market.subscribe, () => snapshot.quotes[key] ?? initialQuotes[key]);
+}
 
 function acceptQuoteResponse(body: any) {
   const rows = Array.isArray(body) ? body : body?.quotes;
@@ -531,21 +595,33 @@ startMarketFeed();
 /** Real OHLC history is loaded on demand; the one-candle fallback is the latest real quote, never fabricated history. */
 export function getCandles(sym: string, tf: TF, count = 90): Candle[] {
   const key = `${sym}|${tf}`;
-  const cached = candleCache.get(key);
+  let cached = candleCache.get(key);
+  if (!cached?.length) {
+    const stored = readStoredCandles(key);
+    if (stored) { candleCache.set(key, stored); cached = stored; }
+  }
   if (!cached || !cached.length) {
     if ((candleRetryAt.get(key) ?? 0) <= Date.now()) void loadCandles(sym, tf, count).catch(() => undefined);
     const q = snapshot.quotes[sym];
     if (q?.live) return [{ t: q.ts, o: q.price, h: q.price, l: q.price, c: q.price, v: 0 }];
     return [];
   }
-  return cached.slice(-count);
+  // Stale or restored-from-device history is shown now and refreshed quietly behind it.
+  if (Date.now() - (candleFetchedAt.get(key) ?? 0) > STALE_MS && !candleRequests.has(key) && (candleRetryAt.get(key) ?? 0) <= Date.now()) {
+    void loadCandles(sym, tf, count, true).catch(() => undefined);
+  }
+  return sliceCached(key, cached, count);
 }
 
-export async function loadCandles(sym: string, tf: TF, count = 120): Promise<Candle[]> {
+/** Warm the cache before the chart is opened (list taps, Home). */
+export function prefetchCandles(sym: string, tf: TF = '15m') { if (BY_SYM[sym]) getCandles(sym, tf, 1); }
+
+export async function loadCandles(sym: string, tf: TF, count = 120, force = false): Promise<Candle[]> {
   const key = `${sym}|${tf}`;
   const cached = candleCache.get(key);
+  const want = Math.max(count, MIN_FETCH);
   // AI requests 120+ bars; a short chart cache must not masquerade as full history.
-  if (cached && cached.length >= count) return cached.slice(-count);
+  if (!force && cached && (cached.length >= count || (candleLoadedCount.get(key) ?? 0) >= count) && Date.now() - (candleFetchedAt.get(key) ?? 0) <= STALE_MS * 4) return cached.slice(-count);
   const pending = candleRequests.get(key);
   if (pending) return pending;
   if ((candleRetryAt.get(key) ?? 0) > Date.now()) return cached?.slice(-count) ?? [];
@@ -554,7 +630,7 @@ export async function loadCandles(sym: string, tf: TF, count = 120): Promise<Can
       const url = new URL(API + '/candles');
       url.searchParams.set('symbol', sym);
       url.searchParams.set('timeframe', tf);
-      url.searchParams.set('count', String(count));
+      url.searchParams.set('count', String(want));
       const response = await fetch(url.toString(), { headers: { Accept: 'application/json' }, cache: 'default' });
       const body = await response.json();
       if (!response.ok) throw new Error(body?.error || `Chart data returned HTTP ${response.status}`);
@@ -567,6 +643,9 @@ export async function loadCandles(sym: string, tf: TF, count = 120): Promise<Can
         .sort((a: Candle, b: Candle) => a.t - b.t);
       if (!candles.length) throw new Error('No historical candles are available for this market and timeframe.');
       candleCache.set(key, candles.slice(-400));
+      candleFetchedAt.set(key, Date.now());
+      candleLoadedCount.set(key, want);
+      storeCandles(key, candles);
       candleRetryAt.delete(key);
       snapshot = { ...snapshot, tick: snapshot.tick + 1 };
       emit();

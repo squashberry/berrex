@@ -5,7 +5,9 @@ import { useToasts, toast } from './store/toast';
 import { Icon, type IconName } from './lib/icons';
 import { LogoMark, Wordmark } from './ui/Logo';
 import { PAGES, SHEETS, TABS } from './registry';
-import { Splash, Welcome, CreateProfile } from './pages/Onboarding';
+import { Splash, Welcome } from './pages/Onboarding';
+import { AuthView } from './pages/Auth';
+import { auth, useIsGuest } from './store/auth';
 import { clock } from './lib/fmt';
 import { syncGiftCardSubscription } from './engine/plans';
 import { AdPopup } from './ui/AdPopup';
@@ -59,13 +61,14 @@ function useHistorySync() {
 
 function TabBar() {
   const n = useNav();
+  const guest = useIsGuest();
   const tabs = TABS[n.mode];
   const active = n.tabs[n.mode];
   const hidden = n.stack.some(r => !r.leaving);
   const mid = Math.floor(tabs.length / 2);
   const item = (t: (typeof tabs)[number]) => (
-    <button key={t.id} className={active === t.id ? 'tab on' : 'tab'} onClick={() => nav.tab(t.id)} aria-label={t.label} aria-current={active === t.id}>
-      <span className="tab-ico"><Icon name={t.icon as IconName} size={22} sw={2} fill={active === t.id && t.fill ? 'currentColor' : 'none'} /></span>
+    <button key={t.id} className={active === t.id ? 'tab on' : 'tab'} onClick={() => nav.tab(t.id)} aria-label={guest && t.id !== 'home' ? `${t.label} (sign in required)` : t.label} aria-current={active === t.id}>
+      <span className="tab-ico"><Icon name={t.icon as IconName} size={22} sw={2} fill={active === t.id && t.fill ? 'currentColor' : 'none'} />{guest && t.id !== 'home' && <i className="tab-lock"><Icon name="lock" size={9} sw={3} /></i>}</span>
       <small>{t.label}</small>
     </button>
   );
@@ -74,7 +77,7 @@ function TabBar() {
       {tabs.slice(0, mid).map(item)}
       <button className="tab-fab" onClick={() => (n.mode === 'main' ? nav.switchMode('demo') : nav.sheet('dpicker'))} aria-label={n.mode === 'main' ? 'Open Demo Arena' : 'New trade'}>
         <span className="fab-ring" />
-        <span className="fab-core"><Icon name={n.mode === 'main' ? 'swap' : 'plus'} size={26} sw={2.5} /></span>
+        <span className="fab-core"><Icon name={n.mode === 'main' ? 'swap' : 'plus'} size={26} sw={2.5} />{guest && n.mode === 'main' && <i className="fab-lock"><Icon name="lock" size={10} sw={3} /></i>}</span>
         <small>{n.mode === 'main' ? 'Demo' : 'Trade'}</small>
       </button>
       {tabs.slice(mid).map(item)}
@@ -216,7 +219,8 @@ export default function App() {
         <div className="screen">
           {phase === 'splash' && <Splash onDone={afterSplash} />}
           {phase === 'welcome' && <Welcome onDone={() => setPhase('profile')} />}
-          {phase === 'profile' && <CreateProfile onDone={() => { settings.set({ onboarded: true }); setPhase('app'); }} onBack={() => setPhase('welcome')} />}
+          {phase === 'profile' && <AuthView initial="signup" onBack={() => setPhase('welcome')} onDone={() => { settings.set({ onboarded: true }); setPhase('app'); }} onGuest={() => { auth.clear(); settings.set({ onboarded: true }); setPhase('app'); }} />}
+          {phase === 'profile' && n.sheets.map((r, i) => <SheetLayer key={r.key} r={r} index={i} total={n.sheets.length} />)}
           {phase === 'app' && <Main />}
           {phase === 'app' && <ModeFx />}
           <Toasts />

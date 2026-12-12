@@ -3,7 +3,7 @@ import { Chips, Delta, Empty, LivePrice, PageHeader, Toggle, Button } from '../u
 import { ProChart, type ChartLine } from '../ui/ProChart';
 import { Icon } from '../lib/icons';
 import { BY_SYM } from '../engine/instruments';
-import { getCandles, loadCandles, useMarket, type TF } from '../engine/market';
+import { getCandles, loadCandles, useQuote, type TF } from '../engine/market';
 import { OVERLAYS, PANES, addLine, chartPrefs, clearLines, removeLine, setChart, toggleInd, useChartPrefs, type ChartType, type TFId } from '../store/chartPrefs';
 import { aiState } from '../engine/ai';
 import { nav, useNav } from '../store/nav';
@@ -20,8 +20,7 @@ const TFS: { id: TFId; label: string }[] = [
 export function ChartPage({ params }: { params: { sym: string } }) {
   const sym = params.sym, i = BY_SYM[sym];
   const prefs = useChartPrefs();
-  const { quotes } = useMarket();
-  const q = quotes[sym];
+  const q = useQuote(sym);
   const { mode } = useNav();
   const s = useSettings();
   const d = demo.use();
