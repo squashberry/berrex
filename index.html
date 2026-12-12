@@ -3,21 +3,89 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#f4f4f2" />
-    <meta name="description" content="BerreX: a glossy forex and crypto market desk with a built-in demo trading arena." />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="BerreX" />
+    <meta name="theme-color" content="#FFDD2A" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Explore indicative forex, crypto, stocks and commodities with interactive charts, technical indicators, market insights and virtual-money demo trading on BerreX." />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="googlebot" content="index, follow, max-image-preview:large" />
+    <meta name="application-name" content="BerreX" />
+    <meta name="author" content="BerreX" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="canonical" href="https://berrex.pages.dev/" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://berrex-data.squashberrypay.workers.dev" crossorigin />
     <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin />
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
-    <title>BerreX | Markets &amp; Demo Arena</title>
+
+    <title>BerreX — Market Charts, Insights &amp; Demo Trading</title>
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BerreX" />
+    <meta property="og:locale" content="en_GB" />
+    <meta property="og:url" content="https://berrex.pages.dev/" />
+    <meta property="og:title" content="BerreX — Market Charts, Insights &amp; Demo Trading" />
+    <meta property="og:description" content="Explore indicative markets, interactive charts and technical insights, then practise with virtual money in the BerreX Demo Arena." />
+    <meta property="og:image" content="https://berrex.pages.dev/og-image.png" />
+    <meta property="og:image:secure_url" content="https://berrex.pages.dev/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="BerreX market charts and demo trading, with a yellow candlestick chart graphic." />
+
+    <!-- X / Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BerreX — Market Charts, Insights &amp; Demo Trading" />
+    <meta name="twitter:description" content="Explore indicative markets, interactive charts and technical insights, then practise with virtual money in the BerreX Demo Arena." />
+    <meta name="twitter:image" content="https://berrex.pages.dev/og-image.png" />
+    <meta name="twitter:image:alt" content="BerreX market charts and demo trading, with a yellow candlestick chart graphic." />
+
+    <!-- Structured data: public website and web application. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://berrex.pages.dev/#website",
+            "url": "https://berrex.pages.dev/",
+            "name": "BerreX",
+            "description": "Indicative market information, interactive charts, technical insights and virtual-money demo trading.",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://berrex.pages.dev/#application",
+            "name": "BerreX",
+            "url": "https://berrex.pages.dev/",
+            "applicationCategory": "FinanceApplication",
+            "operatingSystem": "Any",
+            "browserRequirements": "A modern web browser with JavaScript enabled.",
+            "description": "Explore indicative forex, crypto, stock and commodity markets with interactive charts, technical indicators, market insights and virtual-money demo trading.",
+            "featureList": [
+              "Indicative markets across forex, crypto, stocks, metals, indices, ETFs and commodities",
+              "Interactive line and candlestick charts",
+              "Technical indicators, watchlists and price alerts",
+              "Virtual-money demo trading"
+            ],
+            "isPartOf": {
+              "@id": "https://berrex.pages.dev/#website"
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>BerreX — Market Charts, Insights &amp; Demo Trading</h1>
+        <p>Explore indicative forex, crypto, stock and commodity markets with interactive charts, technical indicators, watchlists and price alerts. Practise trade ideas with virtual money in the BerreX Demo Arena.</p>
+        <p>BerreX market information is indicative and its demo trades use virtual funds. It is not a brokerage service or investment advice.</p>
+      </main>
+    </noscript>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
     <script type="module" src="/src/main.tsx"></script>
     <script async data-cfasync="false" src="https://bauval.org/14/e86b105436b59f97d08be60532230aac"></script>
