@@ -260,106 +260,8 @@ function makeBrxCandles(tf: TF, count: number, timestamp = Date.now()): Candle[]
 }
 
 
-const SYNTH_LAUNCH = Date.UTC(2026, 11, 12);
-function syntheticSeed(sym: string): number {
-  let h = 2166136261;
-  for (let n = 0; n < sym.length; n++) h = Math.imul(h ^ sym.charCodeAt(n), 16777619);
-  return h >>> 0;
-}
-function syntheticNoise(sym: string, timestamp: number, period: number, salt: number): number {
-  return brxValueNoise(timestamp, period, salt + syntheticSeed(sym) % 1000003);
-}
-function syntheticLogMovement(sym: string, timestamp: number): number {
-  const i = BY_SYM[sym];
-  const fast = /_1S/.test(sym) ? 1.8 : 1;
-  const boom = sym.startsWith('BOOM');
-  const crash = sym.startsWith('CRASH');
-  const jump = sym.startsWith('JUMP');
-  const step = sym.startsWith('STEP') || sym.startsWith('MULTI_STEP');
-  const range = sym.startsWith('RANGE');
-  const drift = sym.startsWith('DRIFT');
-  const scale = Math.max(0.55, Math.min(2.8, Number(i?.vol || 0.08) / 0.08));
-  const base =
-    0.000035 * fast * scale * syntheticNoise(sym, timestamp, 1000, 11) +
-    0.00013 * fast * scale * syntheticNoise(sym, timestamp, 5000, 23) +
-    0.00055 * scale * syntheticNoise(sym, timestamp, 30000, 37) +
-    0.0018 * scale * syntheticNoise(sym, timestamp, 180000, 41) +
-    0.0040 * scale * syntheticNoise(sym, timestamp, 900000, 53) +
-    0.0070 * scale * syntheticNoise(sym, timestamp, 3600000, 67) +
-    0.0120 * scale * syntheticNoise(sym, timestamp, 21600000, 79) +
-    0.0200 * scale * syntheticNoise(sym, timestamp, 86400000, 97);
-  const regime = syntheticNoise(sym, timestamp, drift ? 45 * 60000 : 12 * 60000, 131);
-  // Boom/Crash use sparse one-sided impulses; Jump indices use less frequent
-  // two-sided shocks. Each impulse decays across subsequent intervals instead
-  // of snapping back at the next interval boundary.
-  const spikeLevel = (intervalMs: number, threshold: number, magnitude: number, direction: number) => {
-    const current = Math.floor((timestamp - SYNTH_LAUNCH) / intervalMs);
-    let total = 0;
-    for (let age = 0; age < 24 && current - age >= 0; age++) {
-      const bucket = current - age;
-      if (brxNoise(bucket + syntheticSeed(sym) + 991) > threshold) {
-        const elapsed = timestamp - (SYNTH_LAUNCH + bucket * intervalMs);
-        total += direction * magnitude * Math.exp(-elapsed / (intervalMs * 5));
-      }
-    }
-    return total;
-  };
-  const boomCrashNumber = Number(sym.match(/(\d+)/)?.[1] || 500);
-  const directional = boom ? spikeLevel(boomCrashNumber * 1000, 0.72, 0.018, 1)
-    : crash ? spikeLevel(boomCrashNumber * 1000, 0.72, 0.018, -1)
-    : jump ? spikeLevel(Math.max(10000, boomCrashNumber * 3000), 0.82, 0.022, regime >= 0 ? 1 : -1)
-    : drift ? regime * 0.0035 : 0;
-  const rangeDamping = range ? 0.45 : 1;
-  const stepNoise = step ? Math.round(base / 0.00045) * 0.00045 : base;
-  return (stepNoise + directional) * rangeDamping;
-}
-function syntheticPriceAt(sym: string, timestamp: number): number {
-  const i = BY_SYM[sym];
-  if (!i) return 0;
-  const movement = syntheticLogMovement(sym, timestamp) - syntheticLogMovement(sym, SYNTH_LAUNCH);
-  let price = Math.max(i.price * 0.08, i.price * Math.exp(movement));
-  if (sym.startsWith('RANGE')) {
-    const width = sym.startsWith('RANGE200') ? 0.055 : 0.035;
-    const center = i.price;
-    price = Math.max(center * 0.75, Math.min(center * 1.25, center + (price - center) * (1 + width)));
-  }
-  if (sym.startsWith('STEP')) price = Math.round(price / 0.1) * 0.1;
-  return price;
-}
-function makeSyntheticQuote(sym: string, timestamp: number, previous?: Quote): Quote {
-  const i = BY_SYM[sym]!;
-  const ts = Math.floor(timestamp / 1000) * 1000;
-  const price = syntheticPriceAt(sym, ts);
-  const start = Math.max(SYNTH_LAUNCH, ts - BRX_DAY);
-  const samples = Array.from({ length: 25 }, (_, n) => syntheticPriceAt(sym, start + (ts - start) * n / 24));
-  const spread = Math.max(i.pip, price * 0.0002);
-  return {
-    sym, price, bid: price - spread / 2, ask: price + spread / 2,
-    open24: syntheticPriceAt(sym, start), change: (price / syntheticPriceAt(sym, start) - 1) * 100,
-    high24: Math.max(...samples), low24: Math.min(...samples),
-    spark: Array.from({ length: 30 }, (_, n) => syntheticPriceAt(sym, start + (ts - start) * n / 29)),
-    dir: previous?.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
-    ts, live: true, provider: 'BerreX synthetic',
-  };
-}
-function makeSyntheticCandles(sym: string, tf: TF, count: number, timestamp = Date.now()): Candle[] {
-  const step = TF_MS[tf];
-  const total = Math.max(1, Math.min(400, Math.floor(count)));
-  const last = Math.floor(timestamp / step) * step;
-  const first = Math.max(SYNTH_LAUNCH - 365 * BRX_DAY, last - (total - 1) * step);
-  const length = Math.max(1, Math.floor((last - first) / step) + 1);
-  return Array.from({ length }, (_, n) => {
-    const t = first + n * step;
-    const end = Math.min(timestamp, t + step - 1);
-    const values = Array.from({ length: 7 }, (_, k) => syntheticPriceAt(sym, t + Math.floor((end - t) * k / 6)));
-    return { t, o: values[0], h: Math.max(...values), l: Math.min(...values), c: values[values.length - 1],
-      v: Math.round((200 + syntheticNoise(sym, t, step, 173) * 1800) * Math.max(1, step / 60000)) };
-  });
-}
-
 function initialQuote(i: (typeof INSTRUMENTS)[number]): Quote {
-  if (i.sym === BRX_SYM) return makeBrxQuote(Date.now());
-  if (i.simulated) return makeSyntheticQuote(i.sym, Date.now());
+  if (i.simulated) return makeBrxQuote(Date.now());
   return {
     sym: i.sym, price: 0, bid: 0, ask: 0, open24: 0,
     change: 0, high24: 0, low24: 0, spark: [], dir: 0, ts: 0, live: false,
@@ -385,23 +287,6 @@ function emit() {
   const wait = EMIT_GAP - (Date.now() - lastEmitAt);
   if (wait <= 0) flushEmit();
   else emitTimer = window.setTimeout(flushEmit, wait);
-}
-
-function updateSyntheticQuotes() {
-  const next = { ...snapshot.quotes };
-  let changed = false;
-  for (const instrument of INSTRUMENTS) {
-    if (!instrument.simulated || instrument.sym === BRX_SYM) continue;
-    const previous = snapshot.quotes[instrument.sym];
-    const quote = makeSyntheticQuote(instrument.sym, Date.now(), previous);
-    if (quote.ts === previous?.ts) continue;
-    next[instrument.sym] = quote;
-    updateCachedCandles(instrument.sym, quote);
-    changed = true;
-  }
-  if (!changed) return;
-  snapshot = { ...snapshot, quotes: next, tick: snapshot.tick + 1, ts: Date.now() };
-  emit();
 }
 
 function updateBrxQuote() {
@@ -465,7 +350,7 @@ function acceptQuoteResponse(body: any) {
     const sym = String(row.sym || row.symbol || '');
     const instrument = BY_SYM[sym];
     const price = Number(row.price);
-    if (!instrument || instrument.simulated || !Number.isFinite(price) || price <= 0) continue;
+    if (!instrument || !Number.isFinite(price) || price <= 0) continue;
     const previous = snapshot.quotes[sym];
     const quoteTs = Number(row.ts) || Number(body.asOf) || Date.now();
     // A fresh Biquote quote wins over the periodic snapshot even if the
@@ -815,7 +700,6 @@ function startMarketFeed() {
   if (started || typeof window === 'undefined') return;
   started = true;
   updateBrxQuote();
-  updateSyntheticQuotes();
   void refreshQuotes();
   void startBiquoteStream();
   // BRX's synthetic quote is recalculated locally every second.
@@ -823,7 +707,6 @@ function startMarketFeed() {
   window.setInterval(() => {
     if (document.hidden) return;
     updateBrxQuote();
-    updateSyntheticQuotes();
   }, BRX_TICK_MS);
 
   // Keep the shared all-market snapshot refresh on its existing schedule.
@@ -834,7 +717,6 @@ function startMarketFeed() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       updateBrxQuote();
-      updateSyntheticQuotes();
       if (Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
       void startBiquoteStream();
     }
@@ -844,7 +726,7 @@ startMarketFeed();
 
 /** Real assets load provider OHLC; BRX candles are generated locally from its deterministic simulated market. */
 export function getCandles(sym: string, tf: TF, count = 90): Candle[] {
-  if (BY_SYM[sym]?.simulated) return sym === BRX_SYM ? makeBrxCandles(tf, count) : makeSyntheticCandles(sym, tf, count);
+  if (BY_SYM[sym]?.simulated) return makeBrxCandles(tf, count);
   const key = `${sym}|${tf}`;
   let cached = candleCache.get(key);
   if (!cached?.length) {
@@ -927,9 +809,7 @@ export function rangeTimeframe(range: Range): TF { return RANGE_CFG[range][0]; }
 export function useCandlesState(sym: string, tf: TF, min = 2): 'ready' | 'loading' {
   const key = `${sym}|${tf}`;
   const rows = useSyncExternalStore(market.subscribe, () => candleCache.get(key));
-  // Synthetic candles are generated on demand and intentionally bypass the
-  // provider cache. Treat their local history as ready instead of waiting for
-  // a cache entry that will never be created.
+  // BRX candles are generated on demand and intentionally bypass the provider cache.
   if (BY_SYM[sym]?.simulated) return getCandles(sym, tf, min).length > 0 ? 'ready' : 'loading';
   return (rows?.length ?? 0) >= min ? 'ready' : 'loading';
 }
