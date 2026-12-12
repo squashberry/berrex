@@ -8,8 +8,7 @@ export function isBerreXAuthOrigin() {
   const host = window.location.hostname.toLowerCase();
   return host === "berrex.pages.dev"
     || host.endsWith(".berrex.pages.dev")
-    || host === "localhost"
-    || host === "127.0.0.1";
+    || ((host === "localhost" || host === "127.0.0.1") && window.location.port === "8788");
 }
 
 const baseURL = typeof window !== "undefined" && isBerreXAuthOrigin()
