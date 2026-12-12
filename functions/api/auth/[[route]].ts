@@ -99,7 +99,6 @@ function createBerreXAuth(env: Env, baseURL: string) {
       maxPasswordLength: 128,
     },
     emailVerification: {
-      sendOnSignUp: true,
       autoSignInAfterVerification: true,
       expiresIn: 300,
     },
@@ -118,6 +117,7 @@ function createBerreXAuth(env: Env, baseURL: string) {
     },
     plugins: [
       emailOTP({
+        sendVerificationOnSignUp: true,
         otpLength: 6,
         expiresIn: 300,
         allowedAttempts: 5,
