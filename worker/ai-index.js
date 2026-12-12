@@ -1,11 +1,18 @@
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-const ALLOWED_ORIGIN = "https://squashberry.github.io";
-const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://berrex.pages.dev"]);
+const ALLOWED_ORIGIN = "https://berrex.pages.dev";
+const JWKS_CACHE = new Map();
 const QUOTA_ENDPOINT = "https://thcxylgigshrcqthsdat.supabase.co/functions/v1/g4g-berrex-giftcard";
 const QUOTA_PUBLISHABLE_KEY = "sb_publishable_fVYwlr6P-VpN2lUXoXj60A_pKLfFJLX";
 
 function isAllowedOrigin(origin) {
-  return ALLOWED_ORIGINS.has(origin) || origin.startsWith("http://localhost:");
+  if (!origin) return true;
+  try {
+    const url = new URL(origin);
+    return url.protocol === "https:" &&
+      (url.hostname === "berrex.pages.dev" || url.hostname.endsWith(".berrex.pages.dev"));
+  } catch {
+    return false;
+  }
 }
 
 const TRADE_SCHEMA = {
@@ -46,53 +53,96 @@ function isUuid(value) {
 }
 
 function authErrorMessage(code) {
-  if (code === "AUTH_NOT_CONFIGURED") return "BerreX account services are not configured yet.";
-  if (code === "BERREX_MEMBERSHIP_REQUIRED") return "This account does not have active BerreX membership.";
-  if (code === "MEMBERSHIP_CHECK_FAILED") return "BerreX membership could not be verified. Please try again.";
+  if (code === "AUTH_UNAVAILABLE") return "BerreX could not verify your session. Please try again.";
+  if (code === "AUTH_ORIGIN_NOT_ALLOWED") return "Open BerreX from its official Cloudflare Pages site and sign in again.";
   return "Sign in to your BerreX account and try again.";
 }
 
-async function authenticateBerreXUser(request, env) {
-  const baseUrl = String(env.BERREX_SUPABASE_URL || "").replace(/\/$/, "");
-  const publishableKey = String(env.BERREX_SUPABASE_PUBLISHABLE_KEY || "");
-  if (!baseUrl || !publishableKey) {
-    return { error: "AUTH_NOT_CONFIGURED", status: 503 };
+function decodeBase64Url(value) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+function decodeJwtPart(value) {
+  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
+}
+
+async function loadBerreXJwk(authOrigin, kid, refresh = false) {
+  const cached = JWKS_CACHE.get(authOrigin);
+  if (!refresh && cached && cached.expiresAt > Date.now()) {
+    const match = cached.keys.find((key) => key.kid === kid);
+    if (match) return match;
   }
 
+  const response = await fetch(authOrigin + "/api/auth/jwks", {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) throw new Error("Could not retrieve BerreX signing keys.");
+  const document = await response.json().catch(() => null);
+  const keys = Array.isArray(document?.keys) ? document.keys : [];
+  if (!keys.length) throw new Error("BerreX signing keys are not available.");
+
+  JWKS_CACHE.set(authOrigin, { keys, expiresAt: Date.now() + 60 * 60 * 1000 });
+  return keys.find((key) => key.kid === kid) || null;
+}
+
+async function authenticateBerreXUser(request) {
+  const origin = request.headers.get("Origin") || ALLOWED_ORIGIN;
+  if (!isAllowedOrigin(origin)) return { error: "AUTH_ORIGIN_NOT_ALLOWED", status: 403 };
+  const authOrigin = new URL(origin).origin;
   const authorization = request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\\s+(.+)$/i);
   if (!match) return { error: "UNAUTHORIZED", status: 401 };
 
   try {
-    const response = await fetch(baseUrl + "/auth/v1/user", {
-      method: "GET",
-      headers: {
-        apikey: publishableKey,
-        Authorization: "Bearer " + match[1],
-      },
-    });
-    const user = await response.json().catch(() => null);
-    if (!response.ok || !isUuid(user?.id)) return { error: "UNAUTHORIZED", status: 401 };
+    const parts = match[1].split(".");
+    if (parts.length !== 3) return { error: "UNAUTHORIZED", status: 401 };
 
-    // Auth alone is not an app entitlement. Require an active BerreX-specific
-    // membership row from the isolated BerreX database as a second check.
-    const membershipUrl = new URL(baseUrl + "/rest/v1/berrex_members");
-    membershipUrl.searchParams.set("select", "membership_status");
-    membershipUrl.searchParams.set("user_id", "eq." + user.id);
-    membershipUrl.searchParams.set("limit", "1");
-    const membershipResponse = await fetch(membershipUrl.toString(), {
-      method: "GET",
-      headers: {
-        apikey: publishableKey,
-        Authorization: "Bearer " + match[1],
-      },
-    });
-    const memberships = await membershipResponse.json().catch(() => null);
-    if (!membershipResponse.ok) return { error: "MEMBERSHIP_CHECK_FAILED", status: 503 };
-    if (!Array.isArray(memberships) || memberships[0]?.membership_status !== "active") {
-      return { error: "BERREX_MEMBERSHIP_REQUIRED", status: 403 };
+    const header = decodeJwtPart(parts[0]);
+    const payload = decodeJwtPart(parts[1]);
+    if (header?.alg !== "EdDSA" || typeof header.kid !== "string") {
+      return { error: "UNAUTHORIZED", status: 401 };
     }
-    return { user: { id: user.id, email: user.email || "" } };
+
+    let jwk = await loadBerreXJwk(authOrigin, header.kid);
+    if (!jwk) jwk = await loadBerreXJwk(authOrigin, header.kid, true);
+    if (!jwk || jwk.kty !== "OKP" || jwk.crv !== "Ed25519" || typeof jwk.x !== "string") {
+      return { error: "UNAUTHORIZED", status: 401 };
+    }
+
+    const publicKey = await crypto.subtle.importKey(
+      "jwk",
+      jwk,
+      { name: "Ed25519" },
+      false,
+      ["verify"]
+    );
+    const verified = await crypto.subtle.verify(
+      { name: "Ed25519" },
+      publicKey,
+      decodeBase64Url(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1])
+    );
+    if (!verified) return { error: "UNAUTHORIZED", status: 401 };
+
+    const audienceValid = payload.aud === authOrigin ||
+      (Array.isArray(payload.aud) && payload.aud.includes(authOrigin));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.iss !== authOrigin || !audienceValid ||
+        !Number.isFinite(Number(payload.exp)) || Number(payload.exp) <= now ||
+        (Number.isFinite(Number(payload.nbf)) && Number(payload.nbf) > now + 30) ||
+        payload.app !== "berrex" || !isUuid(payload.sub)) {
+      return { error: "UNAUTHORIZED", status: 401 };
+    }
+
+    return {
+      user: {
+        id: payload.sub,
+        email: typeof payload.email === "string" ? payload.email : "",
+      },
+    };
   } catch {
     return { error: "AUTH_UNAVAILABLE", status: 503 };
   }
@@ -240,7 +290,7 @@ export default {
       if (!["redeem", "status"].includes(action)) {
         return json({ error: "INVALID_ACTION" }, 400, origin);
       }
-      const identity = await authenticateBerreXUser(request, env);
+      const identity = await authenticateBerreXUser(request);
       if (identity.error) {
         return json({ error: identity.error, message: authErrorMessage(identity.error) }, identity.status, origin);
       }
