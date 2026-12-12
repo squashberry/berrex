@@ -54,7 +54,7 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
           {list.map((i, k) => (
             <Fragment key={i.sym}>
             {!demo && k === 6 && <AdSlot slot="markets" />}
-            <AssetRow sym={i.sym} onClick={() => open(i.sym)} right={demo ? undefined : (
+            <AssetRow sym={i.sym} sub={i.simulated ? 'BRX/USD · Simulated asset' : undefined} onClick={() => open(i.sym)} right={demo ? undefined : (
               <span className={s.watch.includes(i.sym) ? 'star on' : 'star'} role="button" tabIndex={0} aria-label="Toggle watchlist" onClick={e => { e.stopPropagation(); toggleWatch(i.sym); }}><Icon name="star" size={18} fill={s.watch.includes(i.sym) ? 'currentColor' : 'none'} /></span>
             )} />
             </Fragment>
