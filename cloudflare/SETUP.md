@@ -21,11 +21,9 @@ In the Cloudflare Pages project named `berrex`, create these bindings:
 | --- | --- | --- |
 | Production | `BERREX_AUTH_DB` | D1 database `berrex-auth-db` |
 | Preview | `BERREX_AUTH_DB` | D1 database `berrex-auth-preview-db` |
-| Production | `BETTER_AUTH_URL` | `https://berrex.pages.dev` |
-| Preview | `BETTER_AUTH_URL` | The exact BerreX Pages preview hostname |
 | Both | `BETTER_AUTH_SECRET` | A different random secret per environment, at least 32 bytes |
 
-The D1 schema and Better Auth's `user`, `session`, `account`, `verification`, and `jwks` tables are created by Better Auth's programmatic migrations on the first auth request.
+The Pages Function derives the issuer from the actual request origin, so both production and branch-preview deployments use the correct cookie and JWT origin. The D1 schema and Better Auth's `user`, `session`, `account`, `verification`, and `jwks` tables are created by Better Auth's programmatic migrations on the first auth request.
 
 ## Email verification
 
