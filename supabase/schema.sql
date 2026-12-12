@@ -46,6 +46,16 @@ alter table public.berrex_profiles enable row level security;
 alter table public.berrex_workspaces enable row level security;
 alter table public.berrex_ideas enable row level security;
 
+-- Remove legacy policies from the original prototype schema. In particular,
+-- the old authenticated-read policy allowed every signed-in user to read all ideas.
+drop policy if exists "berrex workspace owner select" on public.berrex_workspaces;
+drop policy if exists "berrex workspace owner insert" on public.berrex_workspaces;
+drop policy if exists "berrex workspace owner update" on public.berrex_workspaces;
+drop policy if exists "berrex ideas authenticated read" on public.berrex_ideas;
+drop policy if exists "berrex ideas owner insert" on public.berrex_ideas;
+drop policy if exists "berrex ideas owner update" on public.berrex_ideas;
+drop policy if exists "berrex ideas owner delete" on public.berrex_ideas;
+
 revoke all on public.berrex_members from anon, authenticated;
 revoke all on public.berrex_profiles from anon, authenticated;
 revoke all on public.berrex_workspaces from anon, authenticated;
