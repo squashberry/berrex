@@ -1,4 +1,4 @@
-export type Cat = 'forex' | 'crypto' | 'metals' | 'stocks' | 'etfs' | 'indices' | 'synthetics' | 'commodities';
+export type Cat = 'forex' | 'crypto' | 'metals' | 'stocks' | 'etfs' | 'indices' | 'commodities';
 
 export type Instrument = {
   sym: string;
@@ -180,52 +180,6 @@ const extraIndices: Instrument[] = [
 );
 
 
-/** BerreX-owned synthetic indices. These never use an external quote provider. */
-const syntheticIndices: Instrument[] = [
-  ['V10/USD', 'Volatility 10 Index', 1000, 0.035, 'V10'],
-  ['V25/USD', 'Volatility 25 Index', 1000, 0.055, 'V25'],
-  ['V50/USD', 'Volatility 50 Index', 1000, 0.085, 'V50'],
-  ['V75/USD', 'Volatility 75 Index', 1000, 0.12, 'V75'],
-  ['V100/USD', 'Volatility 100 Index', 1000, 0.16, 'V100'],
-  ['V10_1S/USD', 'Volatility 10 (1s) Index', 1000, 0.045, 'V10 1s'],
-  ['V25_1S/USD', 'Volatility 25 (1s) Index', 1000, 0.07, 'V25 1s'],
-  ['V50_1S/USD', 'Volatility 50 (1s) Index', 1000, 0.11, 'V50 1s'],
-  ['V75_1S/USD', 'Volatility 75 (1s) Index', 1000, 0.15, 'V75 1s'],
-  ['V100_1S/USD', 'Volatility 100 (1s) Index', 1000, 0.19, 'V100 1s'],
-  ['V150_1S/USD', 'Volatility 150 (1s) Index', 1000, 0.23, 'V150 1s'],
-  ['V250_1S/USD', 'Volatility 250 (1s) Index', 1000, 0.28, 'V250 1s'],
-  ['BOOM300/USD', 'Boom 300 Index', 10000, 0.12, 'B300'],
-  ['BOOM500/USD', 'Boom 500 Index', 10000, 0.15, 'B500'],
-  ['BOOM600/USD', 'Boom 600 Index', 10000, 0.17, 'B600'],
-  ['BOOM900/USD', 'Boom 900 Index', 10000, 0.21, 'B900'],
-  ['BOOM1000/USD', 'Boom 1000 Index', 10000, 0.24, 'B1000'],
-  ['CRASH300/USD', 'Crash 300 Index', 10000, 0.12, 'C300'],
-  ['CRASH500/USD', 'Crash 500 Index', 10000, 0.15, 'C500'],
-  ['CRASH600/USD', 'Crash 600 Index', 10000, 0.17, 'C600'],
-  ['CRASH900/USD', 'Crash 900 Index', 10000, 0.21, 'C900'],
-  ['CRASH1000/USD', 'Crash 1000 Index', 10000, 0.24, 'C1000'],
-  ['JUMP10/USD', 'Jump 10 Index', 1000, 0.10, 'J10'],
-  ['JUMP25/USD', 'Jump 25 Index', 1000, 0.13, 'J25'],
-  ['JUMP50/USD', 'Jump 50 Index', 1000, 0.17, 'J50'],
-  ['JUMP75/USD', 'Jump 75 Index', 1000, 0.21, 'J75'],
-  ['JUMP100/USD', 'Jump 100 Index', 1000, 0.25, 'J100'],
-  ['STEP/USD', 'Step Index', 1000, 0.035, 'STEP'],
-  ['MULTI_STEP/USD', 'Multi Step Index', 1000, 0.075, 'MSTEP'],
-  ['RANGE100/USD', 'Range Break 100 Index', 1000, 0.055, 'RB100'],
-  ['RANGE200/USD', 'Range Break 200 Index', 1000, 0.075, 'RB200'],
-  ['DRIFT10/USD', 'Drift Switch 10 Index', 1000, 0.065, 'D10'],
-  ['DRIFT20/USD', 'Drift Switch 20 Index', 1000, 0.085, 'D20'],
-  ['DRIFT30/USD', 'Drift Switch 30 Index', 1000, 0.105, 'D30'],
-  ['DRIFT40/USD', 'Drift Switch 40 Index', 1000, 0.125, 'D40'],
-  ['DRIFT50/USD', 'Drift Switch 50 Index', 1000, 0.145, 'D50'],
-].map(([sym, name, price, vol, glyph]) => ({
-  sym: String(sym), name: String(name), cat: 'synthetics' as const,
-  base: String(sym).split('/')[0], quote: 'USD', price: Number(price), vol: Number(vol),
-  digits: 2, pip: 0.01, spreadPips: 2, lotSize: 1, sizeLabel: 'contracts',
-  minSize: 0.1, step: 0.1, defaultSize: 1, color: '#5778A8', ink: '#fff',
-  glyph: String(glyph), simulated: true,
-}));
-
 const extraCommodities: Instrument[] = [
   ['CL=F', 'WTI Crude Oil', 75], ['BZ=F', 'Brent Crude Oil', 80], ['NG=F', 'Natural Gas', 3],
   ['RB=F', 'RBOB Gasoline', 2.3], ['HO=F', 'Heating Oil', 2.5], ['ZC=F', 'Corn', 450],
@@ -308,7 +262,6 @@ export const INSTRUMENTS: Instrument[] = [
   ...extraStocks,
   ...extraEtfs,
   ...extraIndices,
-  ...syntheticIndices,
   ...extraCommodities,
 ];
 
@@ -322,7 +275,6 @@ export const CATS: { id: Cat | 'all'; label: string }[] = [
   { id: 'stocks', label: 'Stocks' },
   { id: 'etfs', label: 'ETFs' },
   { id: 'indices', label: 'Indices' },
-  { id: 'synthetics', label: 'Synthetic Indices' },
   { id: 'commodities', label: 'Commodities' },
 ];
 
