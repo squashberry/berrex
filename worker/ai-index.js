@@ -46,14 +46,14 @@ function isUuid(value) {
 }
 
 async function authenticateBerreXUser(request, env) {
-  const baseUrl = String(env.BERREX_SUPABASE_URL || "").replace(/\\/$/, "");
+  const baseUrl = String(env.BERREX_SUPABASE_URL || "").replace(/\/$/, "");
   const publishableKey = String(env.BERREX_SUPABASE_PUBLISHABLE_KEY || "");
   if (!baseUrl || !publishableKey) {
     return { error: "AUTH_NOT_CONFIGURED", status: 503 };
   }
 
   const authorization = request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return { error: "UNAUTHORIZED", status: 401 };
 
   try {
