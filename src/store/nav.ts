@@ -2,6 +2,7 @@ import { createStore } from './create';
 import { uid, buzz } from '../lib/fmt';
 import { auth } from './auth';
 import { prefetchCandles } from '../engine/market';
+import { ENABLE_EMAIL_FLOWS } from '../lib/features';
 
 export type Route = { key: string; name: string; params?: any; leaving?: boolean };
 export type Mode = 'main' | 'demo';
@@ -18,7 +19,7 @@ export const useNav = () => store.use();
  */
 const GUEST_TABS = new Set(['home']);
 const GUEST_PAGES = new Set(['asset', 'chart', 'auth']);
-const GUEST_SHEETS = new Set(['authgate', 'indicators', 'chartset', 'tip', 'riskNotice']);
+const GUEST_SHEETS = new Set(['authgate', 'verify', 'forgot', 'indicators', 'chartset', 'tip', 'riskNotice']);
 const FEATURE: Record<string, string> = {
   markets: 'Markets', wallet: 'your Wallet', profile: 'your Profile', analyse: 'AI Analyse', trade: 'trade plans', plans: 'plans and subscriptions',
   news: 'market news', calendar: 'the economic calendar', learn: 'Learn', lesson: 'lessons', tools: 'trading tools', risk: 'the risk calculator', heatmap: 'the heatmap', alerts: 'price alerts', compare: 'market compare',
@@ -73,6 +74,8 @@ export const nav = {
     wait(OUT, () => store.set({ stack: [] }));
   },
   sheet(name: string, params?: any) {
+    // Keep future email verification/recovery sheets registered, but inaccessible while email flows are disabled.
+    if (!ENABLE_EMAIL_FLOWS && (name === 'verify' || name === 'forgot')) return;
     if (guest() && !GUEST_SHEETS.has(name)) { const feature = label(name); name = 'authgate'; params = { feature }; }
     buzz(8);
     store.set(s => ({ sheets: [...s.sheets, { key: uid(), name, params }] }));
