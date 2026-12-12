@@ -241,7 +241,7 @@ export const INSTRUMENTS: Instrument[] = [
   },
   {
     sym: 'BRX/USD', name: 'BerreX', cat: 'crypto', base: 'BRX', quote: 'USD', price: 1, vol: 0.075,
-    digits: 4, pip: 0.0001, spreadPips: 8, lotSize: 1, sizeLabel: 'BRX', minSize: 1, step: 1, defaultSize: 100,
+    digits: 4, pip: 0.0001, spreadPips: 2, lotSize: 1, sizeLabel: 'BRX', minSize: 1, step: 1, defaultSize: 100,
     color: '#2563EB', ink: '#fff', glyph: 'B', simulated: true,
   },
   ...([
