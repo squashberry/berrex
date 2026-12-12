@@ -304,7 +304,7 @@ function syntheticLogMovement(sym: string, timestamp: number): number {
     }
     return total;
   };
-  const boomCrashNumber = Number(sym.match(/(\\d+)/)?.[1] || 500);
+  const boomCrashNumber = Number(sym.match(/(\d+)/)?.[1] || 500);
   const directional = boom ? spikeLevel(boomCrashNumber * 1000, 0.72, 0.018, 1)
     : crash ? spikeLevel(boomCrashNumber * 1000, 0.72, 0.018, -1)
     : jump ? spikeLevel(Math.max(10000, boomCrashNumber * 3000), 0.82, 0.022, regime >= 0 ? 1 : -1)
