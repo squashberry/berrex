@@ -1,6 +1,7 @@
 import { createStore } from './create';
 import type { AuthUser } from '../engine/auth';
 import { settings } from './settings';
+import { resetDemo } from './demo';
 
 type AuthState = { user: AuthUser | null };
 
@@ -9,6 +10,7 @@ type AuthState = { user: AuthUser | null };
 const store = createStore<AuthState>(null, { user: null });
 
 function resetAccountData() {
+  resetDemo();
   settings.set({
     accountId: undefined,
     profile: { name: 'Guest', email: '', avatar: 0, joined: Date.now() },
