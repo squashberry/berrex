@@ -45,8 +45,9 @@ function brxPriceAt(timestamp) {
 function makeBrxQuote(timestamp) {
   const ts = Math.floor(timestamp / BRX_TICK_MS) * BRX_TICK_MS;
   const price = brxPriceAt(ts);
-  const open24 = brxPriceAt(ts - BRX_DAY);
-  const samples = Array.from({ length: 97 }, (_, index) => brxPriceAt(ts - BRX_DAY + index * BRX_DAY / 96));
+  const windowStart = Math.max(BRX_LAUNCH, ts - BRX_DAY);
+  const open24 = brxPriceAt(windowStart);
+  const samples = Array.from({ length: 97 }, (_, index) => brxPriceAt(windowStart + (ts - windowStart) * index / 96));
   const spread = price * 0.0008;
   return {
     sym: 'BRX/USD',
@@ -57,7 +58,7 @@ function makeBrxQuote(timestamp) {
     change: (price / open24 - 1) * 100,
     high24: Math.max(...samples),
     low24: Math.min(...samples),
-    spark: Array.from({ length: 60 }, (_, index) => brxPriceAt(ts - (59 - index) * BRX_DAY / 59)),
+    spark: Array.from({ length: 60 }, (_, index) => brxPriceAt(windowStart + (ts - windowStart) * index / 59)),
     ts,
   };
 }
