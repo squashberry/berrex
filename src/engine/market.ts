@@ -235,7 +235,11 @@ function makeBrxCandles(tf: TF, count: number, timestamp = Date.now()): Candle[]
   const step = TF_MS[tf];
   const total = Math.max(1, Math.min(400, Math.floor(count)));
   const lastBucket = Math.floor(timestamp / step) * step;
-  const firstBucket = Math.floor(BRX_LAUNCH / step) * step;
+  // BRX is synthetic, so it can provide clearly-disclosed generated history
+  // before launch. This gives long timeframes and indicators enough candles
+  // without presenting the data as real exchange history.
+  const historyStart = BRX_LAUNCH - 365 * BRX_DAY;
+  const firstBucket = Math.floor(historyStart / step) * step;
   const firstVisible = Math.max(firstBucket, lastBucket - (total - 1) * step);
   const available = Math.max(1, Math.floor((lastBucket - firstVisible) / step) + 1);
   return Array.from({ length: available }, (_, index) => {
@@ -804,6 +808,10 @@ export function rangeTimeframe(range: Range): TF { return RANGE_CFG[range][0]; }
 export function useCandlesState(sym: string, tf: TF, min = 2): 'ready' | 'loading' {
   const key = `${sym}|${tf}`;
   const rows = useSyncExternalStore(market.subscribe, () => candleCache.get(key));
+  // Synthetic candles are generated on demand and intentionally bypass the
+  // provider cache. Treat their local history as ready instead of waiting for
+  // a cache entry that will never be created.
+  if (BY_SYM[sym]?.simulated) return getCandles(sym, tf, min).length > 0 ? 'ready' : 'loading';
   return (rows?.length ?? 0) >= min ? 'ready' : 'loading';
 }
 export function getSeries(sym: string, range: Range): { t: number; v: number }[] {
