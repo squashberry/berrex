@@ -114,7 +114,7 @@ const snapshot = {
   source: 'Yahoo Finance',
   asOf: now,
   updatedAt: now,
-  requested: symbols.length,
+  requested: symbols.length + 1,
   returned: quotes.length,
   refreshed: freshQuotes.size,
   quotes,
