@@ -10,6 +10,7 @@ const store = createStore<AuthState>(null, { user: null });
 
 function resetAccountData() {
   settings.set({
+    accountId: undefined,
     profile: { name: 'Guest', email: '', avatar: 0, joined: Date.now() },
     watch: ['EUR/USD', 'BTC/USD', 'XAU/USD', 'AAPL', 'GBP/USD'],
     alerts: [],
@@ -30,15 +31,15 @@ export const auth = {
   user: () => store.get().user,
   isSignedIn: () => !!store.get().user,
   setUser(user: AuthUser) {
-    const previous = settings.get().profile;
-    const changedAccount = !previous?.email ||
-      previous.email.trim().toLowerCase() !== user.email.trim().toLowerCase();
+    const previousAccountId = settings.get().accountId;
+    const changedAccount = previousAccountId !== user.id;
 
     if (changedAccount) resetAccountData();
     store.set({ user });
     const current = settings.get().profile;
     settings.set({
       onboarded: true,
+      accountId: user.id,
       profile: {
         name: user.name,
         email: user.email,
