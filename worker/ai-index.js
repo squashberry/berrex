@@ -66,6 +66,25 @@ async function authenticateBerreXUser(request, env) {
     });
     const user = await response.json().catch(() => null);
     if (!response.ok || !isUuid(user?.id)) return { error: "UNAUTHORIZED", status: 401 };
+
+    // Auth alone is not an app entitlement. Require an active BerreX-specific
+    // membership row from the isolated BerreX database as a second check.
+    const membershipUrl = new URL(baseUrl + "/rest/v1/berrex_members");
+    membershipUrl.searchParams.set("select", "membership_status");
+    membershipUrl.searchParams.set("user_id", "eq." + user.id);
+    membershipUrl.searchParams.set("limit", "1");
+    const membershipResponse = await fetch(membershipUrl.toString(), {
+      method: "GET",
+      headers: {
+        apikey: publishableKey,
+        Authorization: "Bearer " + match[1],
+      },
+    });
+    const memberships = await membershipResponse.json().catch(() => null);
+    if (!membershipResponse.ok) return { error: "MEMBERSHIP_CHECK_FAILED", status: 503 };
+    if (!Array.isArray(memberships) || memberships[0]?.membership_status !== "active") {
+      return { error: "BERREX_MEMBERSHIP_REQUIRED", status: 403 };
+    }
     return { user: { id: user.id, email: user.email || "" } };
   } catch {
     return { error: "AUTH_UNAVAILABLE", status: 503 };
