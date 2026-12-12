@@ -17,7 +17,7 @@ const failures = [];
 const batchSize = 40;
 const BRX_DAY = 24 * 60 * 60 * 1000;
 const BRX_LAUNCH = Date.UTC(2026, 11, 12);
-const BRX_TICK_MS = 60 * 1000;
+const BRX_TICK_MS = 1000;
 
 function brxNoise(seed) {
   let x = Math.trunc(seed) | 0;
@@ -38,7 +38,7 @@ function brxPriceAt(timestamp) {
   const noise = (
     brxNoise(Math.floor(timestamp / BRX_TICK_MS)) -
     brxNoise(Math.floor(BRX_LAUNCH / BRX_TICK_MS))
-  ) * 0.003;
+  ) * 0.00025;
   return Math.max(0.5, Math.exp(cycle + noise));
 }
 

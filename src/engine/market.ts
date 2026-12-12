@@ -159,7 +159,7 @@ let biquoteCatalogLoading: Promise<void> | null = null;
 const BRX_SYM = 'BRX/USD';
 const BRX_DAY = 24 * 60 * 60 * 1000;
 const BRX_LAUNCH = Date.UTC(2026, 11, 12);
-const BRX_TICK_MS = 60 * 1000;
+const BRX_TICK_MS = 1000;
 
 /** Stable pseudo-random values make the same BRX market appear on every device. */
 function brxNoise(seed: number): number {
@@ -182,7 +182,7 @@ function brxPriceAt(timestamp: number): number {
   const noise = (
     brxNoise(Math.floor(timestamp / BRX_TICK_MS)) -
     brxNoise(Math.floor(BRX_LAUNCH / BRX_TICK_MS))
-  ) * 0.003;
+  ) * 0.00025;
   return Math.max(0.5, Math.exp(cycle + noise));
 }
 
@@ -676,11 +676,16 @@ function startMarketFeed() {
   updateBrxQuote();
   void refreshQuotes();
   void startBiquoteStream();
+  // BRX's synthetic quote is recalculated locally every second.
+  // This does not fetch data or consume Cloudflare requests.
   window.setInterval(() => {
     if (document.hidden) return;
-    // BRX's deterministic one-minute price ticks are calculated on-device.
-    // They consume no Cloudflare requests and match the shared snapshot model.
     updateBrxQuote();
+  }, BRX_TICK_MS);
+
+  // Keep the shared all-market snapshot refresh on its existing schedule.
+  window.setInterval(() => {
+    if (document.hidden) return;
     if (Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
   }, 15000);
   document.addEventListener('visibilitychange', () => {
