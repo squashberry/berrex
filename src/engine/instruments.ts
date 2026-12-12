@@ -21,6 +21,8 @@ export type Instrument = {
   ink: string;
   glyph: string;
   mcap?: string;
+  /** BerreX-generated market. Never request quotes or candles from external providers. */
+  simulated?: boolean;
 };
 
 const fx = (sym: string, name: string, price: number, vol: number, o: Partial<Instrument> = {}): Instrument => {
@@ -236,6 +238,11 @@ export const INSTRUMENTS: Instrument[] = [
   {
     sym: 'DOGE/USD', name: 'Dogecoin', cat: 'crypto', base: 'DOGE', quote: 'USD', price: 0.2136, vol: 0.055, digits: 5, pip: 0.00001, spreadPips: 20,
     lotSize: 1, sizeLabel: 'DOGE', minSize: 10, step: 10, defaultSize: 2000, color: '#C2A633', ink: '#fff', glyph: 'Ð', mcap: '$31B',
+  },
+  {
+    sym: 'BRX/USD', name: 'BerreX', cat: 'crypto', base: 'BRX', quote: 'USD', price: 1, vol: 0.075,
+    digits: 4, pip: 0.0001, spreadPips: 8, lotSize: 1, sizeLabel: 'BRX', minSize: 1, step: 1, defaultSize: 100,
+    color: '#2563EB', ink: '#fff', glyph: 'B', simulated: true,
   },
   ...([
     ['AAPL', 'Apple Inc.', 238.4, 0.015, '#111111', '#fff', '$3.6T'],

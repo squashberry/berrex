@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.refresh-trigger'
+      - 'scripts/update-market-snapshot.mjs'
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
