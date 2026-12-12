@@ -194,7 +194,7 @@ export default function App() {
         else if (event === 'SIGNED_OUT') auth.clear();
       });
     } catch {
-      // Missing BerreX project variables are surfaced by the auth form.
+      // Cloudflare Pages is the supported BerreX sign-in origin.
     }
     void initializeAuth()
       .then(restored => {
