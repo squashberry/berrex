@@ -227,7 +227,7 @@ function makeBrxQuote(timestamp: number, previous?: Quote): Quote {
     dir: previous?.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
     ts,
     live: true,
-    provider: 'BerreX simulator',
+    provider: 'BerreX synthetic',
   };
 }
 
@@ -365,7 +365,7 @@ function acceptQuoteResponse(body: any) {
       low24: Number(row.low24) > 0 ? Number(row.low24) : price,
       spark: spark.length ? spark : [price],
       dir: previous.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
-      ts: quoteTs, live: true, provider: instrument.simulated ? 'BerreX simulator' : 'Yahoo Finance',
+      ts: quoteTs, live: true, provider: instrument.simulated ? 'BerreX synthetic' : 'Yahoo Finance',
     };
     next[sym] = quote;
     updateCachedCandles(sym, quote);
