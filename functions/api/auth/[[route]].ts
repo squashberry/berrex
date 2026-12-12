@@ -15,8 +15,8 @@ const migrations = new WeakMap<object, Promise<void>>();
 const TRUSTED_ORIGINS = [
   "https://berrex.pages.dev",
   "https://*.berrex.pages.dev",
-  "http://localhost:5173",
   "http://localhost:8788",
+  "http://127.0.0.1:8788",
 ];
 
 function escapeHtml(value: string) {
@@ -90,6 +90,7 @@ function createBerreXAuth(env: Env, baseURL: string) {
     basePath: "/api/auth",
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: TRUSTED_ORIGINS,
+    rateLimit: { enabled: true, window: 60, max: 10 },
     database: env.BERREX_AUTH_DB as never,
     emailAndPassword: {
       enabled: true,
