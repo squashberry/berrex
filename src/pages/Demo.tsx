@@ -167,7 +167,7 @@ export function DemoAsset({ params }: { params: { sym: string } }) {
         <Stat label="Bid" value={fmtPrice(sym, q.bid)} /><Stat label="Ask" value={fmtPrice(sym, q.ask)} />
         <Stat label="Day high" value={fmtPrice(sym, q.high24)} tone="up" /><Stat label="Day low" value={fmtPrice(sym, q.low24)} tone="down" />
       </div>
-      <AiEntry sym={sym} />
+      {!i.simulated && <AiEntry sym={sym} />}
       {mine.length > 0 && <><SectionHead title="Your trades" /><div className="list card-list">{mine.map(p => <PositionRow key={p.id} p={p} quotes={quotes} />)}</div></>}
       {pend.length > 0 && <p className="muted pad">{pend.length} pending order{pend.length > 1 ? 's' : ''} on this market.</p>}
       <div className="action-bar">
