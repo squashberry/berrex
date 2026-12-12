@@ -14,7 +14,7 @@ export type Quote = {
   dir: 1 | -1 | 0;
   ts: number;
   live: boolean;
-  provider?: 'Yahoo Finance' | 'Biquote' | 'BerreX synthetic';
+  provider?: 'Yahoo Finance' | 'Biquote' | 'Deriv' | 'BerreX synthetic';
 };
 export type MarketStatus = 'loading' | 'live' | 'error';
 export type Market = {
@@ -155,6 +155,17 @@ let biquoteRetryTimer = 0;
 let biquoteConnected = false;
 let biquoteCatalogLoadedAt = 0;
 let biquoteCatalogLoading: Promise<void> | null = null;
+
+// Deriv public market-data stream. This is read-only: no account token or
+// trading authorization is requested. One socket multiplexes the full catalogue.
+const DERIV_WS_URL = 'wss://api.derivws.com/trading/v1/options/ws/public';
+let derivSocket: WebSocket | null = null;
+let derivRetryTimer = 0;
+let derivRetryDelay = 2000;
+let derivRequestId = 0;
+let derivActiveSymbols = new Set<string>();
+const derivPending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void; timer: number }>();
+const DERIV_TF_SECONDS: Record<TF, number> = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
 
 const BRX_SYM = 'BRX/USD';
 const BRX_DAY = 24 * 60 * 60 * 1000;
@@ -581,6 +592,7 @@ function scheduleBiquoteReconnect(delay = 10000) {
   biquoteRetryTimer = window.setTimeout(() => {
     biquoteRetryTimer = 0;
     void startBiquoteStream();
+  startDerivStream();
   }, delay);
 }
 
@@ -695,6 +707,171 @@ export async function refreshSymbol(_sym: string) {
   return requestQuoteBatch();
 }
 
+
+function isDerivSynthetic(row: any): boolean {
+  const marketName = String(row?.market ?? '').toLowerCase();
+  const submarket = String(row?.submarket ?? '').toLowerCase();
+  const display = String(row?.display_name ?? '').toLowerCase();
+  const symbol = String(row?.symbol ?? '').toLowerCase();
+  return marketName.includes('synthetic') || submarket.includes('synthetic')
+    || submarket.includes('derived') || /volatility|boom|crash|step index|jump index|range break|drift|skew|dex|multi step|trek|daily reset/.test(display)
+    || /^(1hz)?(volatility|boom|crash|step|jump|range|drift|skew|dex|trek)/.test(symbol);
+}
+
+function addDerivInstrument(row: any): string | null {
+  const providerSymbol = String(row?.symbol ?? '').trim();
+  if (!providerSymbol || !isDerivSynthetic(row)) return null;
+  const sym = providerSymbol;
+  if (!BY_SYM[sym]) {
+    const display = String(row?.display_name ?? providerSymbol).trim();
+    const pipSize = Number(row?.pip_size);
+    const digits = Number.isFinite(pipSize) && pipSize >= 0 && pipSize <= 10 ? pipSize : 2;
+    const instrument = {
+      sym, name: display, cat: 'synthetics' as const, base: display, quote: 'USD',
+      price: 0, vol: 0.03, digits, pip: Math.pow(10, -digits), spreadPips: 0,
+      lotSize: 1, sizeLabel: 'contracts', minSize: 1, step: 1, defaultSize: 1,
+      color: '#2563EB', ink: '#fff', glyph: display.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'SYN',
+      providerSymbol, source: 'Deriv' as const,
+    };
+    INSTRUMENTS.push(instrument);
+    BY_SYM[sym] = instrument;
+    snapshot = { ...snapshot, quotes: { ...snapshot.quotes, [sym]: {
+      sym, price: 0, bid: 0, ask: 0, open24: 0, change: 0, high24: 0, low24: 0,
+      spark: [], dir: 0, ts: 0, live: false, provider: 'Deriv',
+    } }, tick: snapshot.tick + 1 };
+    emit();
+  }
+  derivActiveSymbols.add(providerSymbol);
+  return sym;
+}
+
+function applyDerivTick(row: any) {
+  const providerSymbol = String(row?.symbol ?? '');
+  const sym = providerSymbol && BY_SYM[providerSymbol]?.source === 'Deriv' ? providerSymbol : null;
+  const price = Number(row?.quote);
+  if (!sym || !Number.isFinite(price) || price <= 0) return;
+  const previous = snapshot.quotes[sym];
+  const ts = Number(row?.epoch) > 0 ? Number(row.epoch) * 1000 : Date.now();
+  if (previous?.live && ts < previous.ts) return;
+  const dayOpen = previous?.open24 > 0 ? previous.open24 : price;
+  const quote: Quote = {
+    sym, price, bid: price, ask: price, open24: dayOpen,
+    change: (price / dayOpen - 1) * 100,
+    high24: Math.max(previous?.high24 ?? price, price),
+    low24: previous?.low24 > 0 ? Math.min(previous.low24, price) : price,
+    spark: previous?.spark?.length ? [...previous.spark, price].slice(-60) : [price],
+    dir: previous?.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
+    ts, live: true, provider: 'Deriv',
+  };
+  snapshot = { ...snapshot, quotes: { ...snapshot.quotes, [sym]: quote },
+    tick: snapshot.tick + 1, ts: Math.max(snapshot.ts || 0, ts), status: 'live',
+    provider: 'Deriv synthetic indices + existing market feeds' };
+  updateCachedCandles(sym, quote);
+  emit();
+}
+
+function derivSend(payload: Record<string, any>, timeoutMs = 12000): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const ws = derivSocket;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      reject(new Error('Deriv market-data connection is not ready.'));
+      return;
+    }
+    const req_id = ++derivRequestId;
+    const timer = window.setTimeout(() => {
+      derivPending.delete(req_id);
+      reject(new Error('Deriv market-data request timed out.'));
+    }, timeoutMs);
+    derivPending.set(req_id, { resolve, reject, timer });
+    ws.send(JSON.stringify({ ...payload, req_id }));
+  });
+}
+
+function handleDerivMessage(message: any) {
+  if (message?.req_id && derivPending.has(Number(message.req_id))) {
+    const pending = derivPending.get(Number(message.req_id))!;
+    derivPending.delete(Number(message.req_id));
+    window.clearTimeout(pending.timer);
+    if (message.error) pending.reject(new Error(String(message.error.message || 'Deriv request failed.')));
+    else pending.resolve(message);
+  }
+  if (message?.msg_type === 'active_symbols' && Array.isArray(message.active_symbols)) {
+    const symbols: string[] = [];
+    for (const row of message.active_symbols) {
+      const sym = addDerivInstrument(row);
+      if (sym) symbols.push(String(row.symbol));
+    }
+    // Subscribe to every currently listed Deriv synthetic index over this one socket.
+    for (const symbol of symbols) {
+      try { derivSocket?.send(JSON.stringify({ ticks: symbol, subscribe: 1 })); } catch { /* reconnect handles it */ }
+    }
+  }
+  if (message?.msg_type === 'tick' && message.tick) applyDerivTick(message.tick);
+}
+
+function scheduleDerivReconnect() {
+  if (typeof window === 'undefined' || document.hidden || derivRetryTimer) return;
+  const delay = derivRetryDelay;
+  derivRetryDelay = Math.min(30000, Math.round(derivRetryDelay * 1.7));
+  derivRetryTimer = window.setTimeout(() => {
+    derivRetryTimer = 0;
+    startDerivStream();
+  }, delay);
+}
+
+function startDerivStream() {
+  if (typeof window === 'undefined' || document.hidden || derivSocket
+    && (derivSocket.readyState === WebSocket.OPEN || derivSocket.readyState === WebSocket.CONNECTING)) return;
+  try {
+    const ws = new WebSocket(DERIV_WS_URL);
+    derivSocket = ws;
+    ws.onopen = () => {
+      derivRetryDelay = 2000;
+      ws.send(JSON.stringify({ active_symbols: 'full', product_type: 'basic' }));
+    };
+    ws.onmessage = event => {
+      try { handleDerivMessage(JSON.parse(String(event.data))); } catch { /* ignore malformed provider frames */ }
+    };
+    ws.onerror = () => { /* onclose schedules reconnect */ };
+    ws.onclose = () => {
+      if (derivSocket === ws) derivSocket = null;
+      for (const [id, pending] of derivPending) {
+        window.clearTimeout(pending.timer);
+        pending.reject(new Error('Deriv market-data connection closed.'));
+        derivPending.delete(id);
+      }
+      scheduleDerivReconnect();
+    };
+  } catch {
+    derivSocket = null;
+    scheduleDerivReconnect();
+  }
+}
+
+async function fetchDerivCandles(sym: string, tf: TF, count: number): Promise<Candle[]> {
+  const instrument = BY_SYM[sym];
+  if (!instrument?.providerSymbol) throw new Error('This is not a Deriv synthetic index.');
+  if (!derivSocket || derivSocket.readyState !== WebSocket.OPEN) {
+    startDerivStream();
+    const deadline = Date.now() + 10000;
+    while ((!derivSocket || derivSocket.readyState !== WebSocket.OPEN) && Date.now() < deadline) {
+      await new Promise(resolve => window.setTimeout(resolve, 150));
+    }
+  }
+  const response = await derivSend({
+    ticks_history: instrument.providerSymbol, style: 'candles',
+    granularity: DERIV_TF_SECONDS[tf], count: Math.max(2, Math.min(500, count)),
+    end: 'latest',
+  });
+  const rows = Array.isArray(response?.candles) ? response.candles : [];
+  return rows.map((row: any) => ({
+    t: Number(row.epoch) * 1000, o: Number(row.open), h: Number(row.high),
+    l: Number(row.low), c: Number(row.close), v: 0,
+  })).filter((c: Candle) => Number.isFinite(c.t) && c.t > 0
+    && [c.o, c.h, c.l, c.c].every(v => Number.isFinite(v) && v > 0))
+    .sort((a: Candle, b: Candle) => a.t - b.t);
+}
+
 let started = false;
 function startMarketFeed() {
   if (started || typeof window === 'undefined') return;
@@ -719,6 +896,7 @@ function startMarketFeed() {
       updateBrxQuote();
       if (Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
       void startBiquoteStream();
+      startDerivStream();
     }
   });
 }
@@ -761,6 +939,18 @@ export async function loadCandles(sym: string, tf: TF, count = 120, force = fals
   if ((candleRetryAt.get(key) ?? 0) > Date.now()) return cached?.slice(-count) ?? [];
   const task = (async () => {
     try {
+      if (BY_SYM[sym]?.source === 'Deriv') {
+        const candles = await fetchDerivCandles(sym, tf, want);
+        if (!candles.length) throw new Error('Deriv has no candle history for this index and timeframe.');
+        candleCache.set(key, candles.slice(-400));
+        candleFetchedAt.set(key, Date.now());
+        candleLoadedCount.set(key, want);
+        storeCandles(key, candles);
+        candleRetryAt.delete(key);
+        snapshot = { ...snapshot, tick: snapshot.tick + 1 };
+        emit();
+        return candles.slice(-count);
+      }
       const url = new URL(API + '/candles');
       url.searchParams.set('symbol', sym);
       url.searchParams.set('timeframe', tf);
