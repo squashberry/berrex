@@ -153,7 +153,7 @@ export type Pending = { plan: Exclude<PlanId, 'free'>; period: Period; at: numbe
 export const GIFT_CARD_SHOP_URL = 'https://game4gambia.pages.dev/#/games/berrex';
 // BerreX Worker validates the dedicated BerreX session, then forwards to the
 // existing Game4Gambia B Giftcard issuer. The browser never calls G4G directly.
-const BERREX_GIFTCARD_ENDPOINT = 'https://berrex-ai.squashberrypay.workers.dev/giftcard';
+const BERREX_GIFTCARD_ENDPOINT = '/api/giftcard';
 
 export function getInstallationId(): string {
   const saved = settings.get().installationId;

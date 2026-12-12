@@ -85,10 +85,13 @@ export async function authenticateBerreXRequest(request: Request): Promise<AuthR
     }
 
     const publicKey = await crypto.subtle.importKey("jwk", jwk, { name: "Ed25519" }, false, ["verify"]);
+    const signatureBytes = decodeBase64Url(parts[2]);
+    const signature = new ArrayBuffer(signatureBytes.byteLength);
+    new Uint8Array(signature).set(signatureBytes);
     const verified = await crypto.subtle.verify(
       { name: "Ed25519" },
       publicKey,
-      decodeBase64Url(parts[2]),
+      signature,
       new TextEncoder().encode(parts[0] + "." + parts[1]),
     );
     const now = Math.floor(Date.now() / 1000);
