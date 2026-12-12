@@ -211,8 +211,9 @@ function makeBrxCandles(tf: TF, count: number, timestamp = Date.now()): Candle[]
   const lastBucket = Math.floor(timestamp / step) * step;
   return Array.from({ length: total }, (_, index) => {
     const start = lastBucket - (total - index - 1) * step;
+    const candleEnd = Math.min(timestamp, start + step - 1);
     const samples = Array.from({ length: 9 }, (_, sample) =>
-      brxPriceAt(start + Math.floor((step - 1) * sample / 8)));
+      brxPriceAt(start + Math.floor((candleEnd - start) * sample / 8)));
     const bucket = Math.floor(start / step);
     return {
       t: start,
