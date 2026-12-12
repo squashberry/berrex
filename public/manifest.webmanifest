@@ -1,10 +1,18 @@
 {
-  "name": "BerreX",
+  "name": "BerreX — Market Charts & Demo Arena",
   "short_name": "BerreX",
-  "description": "Glossy forex and crypto market desk with a demo trading arena.",
+  "description": "Indicative market information, interactive charts, technical insights and virtual-money demo trading.",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#FFDD2A",
+  "background_color": "#F3F3F0",
   "theme_color": "#FFDD2A",
-  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "categories": ["finance", "business"],
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }
