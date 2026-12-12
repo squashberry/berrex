@@ -15,6 +15,48 @@ const previousQuotes = new Map((Array.isArray(previous.quotes) ? previous.quotes
 const freshQuotes = new Map();
 const failures = [];
 const batchSize = 40;
+const BRX_DAY = 24 * 60 * 60 * 1000;
+const BRX_TICK_MS = 60 * 1000;
+
+function brxNoise(seed) {
+  let x = Math.trunc(seed) | 0;
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967295;
+}
+
+function brxPriceAt(timestamp) {
+  const days = timestamp / BRX_DAY;
+  const intraday = (timestamp % BRX_DAY) / BRX_DAY;
+  const cycle =
+    0.055 * Math.sin((2 * Math.PI * days) / 10.5) +
+    0.022 * Math.sin((2 * Math.PI * days) / 2.7) +
+    0.012 * Math.sin((2 * Math.PI * days) / 0.8) +
+    0.006 * Math.sin(2 * Math.PI * intraday - 1.4);
+  const noise = (brxNoise(Math.floor(timestamp / BRX_TICK_MS)) - 0.5) * 0.003;
+  return Math.max(0.5, Math.exp(cycle + noise));
+}
+
+function makeBrxQuote(timestamp) {
+  const ts = Math.floor(timestamp / BRX_TICK_MS) * BRX_TICK_MS;
+  const price = brxPriceAt(ts);
+  const open24 = brxPriceAt(ts - BRX_DAY);
+  const samples = Array.from({ length: 97 }, (_, index) => brxPriceAt(ts - BRX_DAY + index * BRX_DAY / 96));
+  const spread = price * 0.0008;
+  return {
+    sym: 'BRX/USD',
+    price,
+    bid: price - spread / 2,
+    ask: price + spread / 2,
+    open24,
+    change: (price / open24 - 1) * 100,
+    high24: Math.max(...samples),
+    low24: Math.min(...samples),
+    spark: Array.from({ length: 60 }, (_, index) => brxPriceAt(ts - (59 - index) * BRX_DAY / 59)),
+    ts,
+  };
+}
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -61,11 +103,13 @@ if (freshQuotes.size < Math.ceil(symbols.length * 0.6)) {
   throw new Error(`Only ${freshQuotes.size}/${symbols.length} instruments refreshed; keeping the previous shared snapshot.`);
 }
 
+const now = Date.now();
+freshQuotes.set('BRX/USD', makeBrxQuote(now));
+
 const quotes = symbols
   .map(sym => freshQuotes.get(sym) || previousQuotes.get(sym))
   .filter(Boolean);
-
-const now = Date.now();
+quotes.push(freshQuotes.get('BRX/USD'));
 const snapshot = {
   source: 'Yahoo Finance',
   asOf: now,
