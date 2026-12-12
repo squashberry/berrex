@@ -263,6 +263,21 @@ function emit() {
   else emitTimer = window.setTimeout(flushEmit, wait);
 }
 
+function updateBrxQuote() {
+  const previous = snapshot.quotes[BRX_SYM];
+  if (!previous) return;
+  const quote = makeBrxQuote(Date.now(), previous);
+  if (quote.ts === previous.ts) return;
+  snapshot = {
+    ...snapshot,
+    quotes: { ...snapshot.quotes, [BRX_SYM]: quote },
+    tick: snapshot.tick + 1,
+    ts: Math.max(snapshot.ts, quote.ts),
+  };
+  updateCachedCandles(BRX_SYM, quote);
+  emit();
+}
+
 function updateCachedCandles(sym: string, quote: Quote) {
   if (!quote.live || quote.price <= 0 || quote.ts <= 0) return;
   for (const [key, rows] of candleCache) {
@@ -658,13 +673,19 @@ let started = false;
 function startMarketFeed() {
   if (started || typeof window === 'undefined') return;
   started = true;
+  updateBrxQuote();
   void refreshQuotes();
   void startBiquoteStream();
   window.setInterval(() => {
-    if (!document.hidden && Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
+    if (document.hidden) return;
+    // BRX's deterministic one-minute price ticks are calculated on-device.
+    // They consume no Cloudflare requests and match the shared snapshot model.
+    updateBrxQuote();
+    if (Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
   }, 15000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
+      updateBrxQuote();
       if (Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
       void startBiquoteStream();
     }
