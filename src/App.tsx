@@ -197,8 +197,17 @@ export default function App() {
       // Missing BerreX project variables are surfaced by the auth form.
     }
     void initializeAuth()
-      .then(restored => { if (active) { if (restored) auth.setUser(restored); setAuthReady(true); } })
-      .catch(() => { if (active) setAuthReady(true); });
+      .then(restored => {
+        if (!active) return;
+        if (restored) auth.setUser(restored);
+        else if (settings.get().accountId) auth.clear();
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        if (settings.get().accountId) auth.clear();
+        setAuthReady(true);
+      });
     return () => { active = false; stopListening(); };
   }, []);
 
