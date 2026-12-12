@@ -45,7 +45,7 @@ Use the Cloudflare Pages site `https://berrex.pages.dev` and its `*.berrex.pages
 
 ## Security notes
 
-- Password hashes, account records, sessions, OTPs and JWT signing keys stay in the dedicated BerreX D1 database.
+- Password hashes, account records, sessions and JWT signing keys stay in the dedicated BerreX D1 database.
 - The browser receives only an HttpOnly, Secure session cookie and short-lived JWTs when calling the AI Worker.
 - The AI Worker validates JWT signatures using the public JWKS endpoint. It does not trust a user ID sent in a request body.
 - Never put `BETTER_AUTH_SECRET`, D1 credentials or service-role credentials in a `VITE_*` variable.
