@@ -186,7 +186,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    let stopListening = () => undefined;
+    let stopListening: () => void = () => {};
     try {
       stopListening = onAuthStateChange((nextUser, event) => {
         if (!active) return;
