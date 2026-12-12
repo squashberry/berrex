@@ -107,7 +107,7 @@ export function Asset({ params }: { params: { sym: string } }) {
       </div>
 
       {!i.simulated && <AiEntry sym={sym} />}
-      <TechCard sym={sym} />
+      {!i.simulated && <TechCard sym={sym} />}
 
       {holding && (
         <section className="card hold-card">
