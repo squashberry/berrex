@@ -1,11 +1,18 @@
 const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-const ALLOWED_ORIGIN = "https://squashberry.github.io";
-const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://berrex.pages.dev"]);
+const ALLOWED_ORIGIN = "https://berrex.pages.dev";
+const JWKS_CACHE = new Map();
 const QUOTA_ENDPOINT = "https://thcxylgigshrcqthsdat.supabase.co/functions/v1/g4g-berrex-giftcard";
 const QUOTA_PUBLISHABLE_KEY = "sb_publishable_fVYwlr6P-VpN2lUXoXj60A_pKLfFJLX";
 
 function isAllowedOrigin(origin) {
-  return ALLOWED_ORIGINS.has(origin) || origin.startsWith("http://localhost:");
+  if (!origin) return true;
+  try {
+    const url = new URL(origin);
+    return url.protocol === "https:" &&
+      (url.hostname === "berrex.pages.dev" || url.hostname.endsWith(".berrex.pages.dev"));
+  } catch {
+    return false;
+  }
 }
 
 const TRADE_SCHEMA = {
@@ -28,7 +35,7 @@ function cors(origin) {
   return {
     "Access-Control-Allow-Origin": allowed ? origin : ALLOWED_ORIGIN,
     "Access-Control-Allow-Methods": "POST,OPTIONS,GET",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Vary": "Origin"
   };
 }
@@ -38,6 +45,107 @@ function json(data, status = 200, origin = "") {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", ...cors(origin) }
   });
+}
+
+function isUuid(value) {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function authErrorMessage(code) {
+  if (code === "AUTH_UNAVAILABLE") return "BerreX could not verify your session. Please try again.";
+  if (code === "AUTH_ORIGIN_NOT_ALLOWED") return "Open BerreX from its official Cloudflare Pages site and sign in again.";
+  return "Sign in to your BerreX account and try again.";
+}
+
+function decodeBase64Url(value) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+function decodeJwtPart(value) {
+  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
+}
+
+async function loadBerreXJwk(authOrigin, kid, refresh = false) {
+  const cached = JWKS_CACHE.get(authOrigin);
+  if (!refresh && cached && cached.expiresAt > Date.now()) {
+    const match = cached.keys.find((key) => key.kid === kid);
+    if (match) return match;
+  }
+
+  const response = await fetch(authOrigin + "/api/auth/jwks", {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) throw new Error("Could not retrieve BerreX signing keys.");
+  const document = await response.json().catch(() => null);
+  const keys = Array.isArray(document?.keys) ? document.keys : [];
+  if (!keys.length) throw new Error("BerreX signing keys are not available.");
+
+  JWKS_CACHE.set(authOrigin, { keys, expiresAt: Date.now() + 60 * 60 * 1000 });
+  return keys.find((key) => key.kid === kid) || null;
+}
+
+async function authenticateBerreXUser(request) {
+  const origin = request.headers.get("Origin") || ALLOWED_ORIGIN;
+  if (!isAllowedOrigin(origin)) return { error: "AUTH_ORIGIN_NOT_ALLOWED", status: 403 };
+  const authOrigin = new URL(origin).origin;
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!match) return { error: "UNAUTHORIZED", status: 401 };
+
+  try {
+    const parts = match[1].split(".");
+    if (parts.length !== 3) return { error: "UNAUTHORIZED", status: 401 };
+
+    const header = decodeJwtPart(parts[0]);
+    const payload = decodeJwtPart(parts[1]);
+    if (header?.alg !== "EdDSA" || typeof header.kid !== "string") {
+      return { error: "UNAUTHORIZED", status: 401 };
+    }
+
+    let jwk = await loadBerreXJwk(authOrigin, header.kid);
+    if (!jwk) jwk = await loadBerreXJwk(authOrigin, header.kid, true);
+    if (!jwk || jwk.kty !== "OKP" || jwk.crv !== "Ed25519" || typeof jwk.x !== "string") {
+      return { error: "UNAUTHORIZED", status: 401 };
+    }
+
+    const publicKey = await crypto.subtle.importKey(
+      "jwk",
+      jwk,
+      { name: "Ed25519" },
+      false,
+      ["verify"]
+    );
+    const verified = await crypto.subtle.verify(
+      { name: "Ed25519" },
+      publicKey,
+      decodeBase64Url(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1])
+    );
+    if (!verified) return { error: "UNAUTHORIZED", status: 401 };
+
+    const audienceValid = payload.aud === authOrigin ||
+      (Array.isArray(payload.aud) && payload.aud.includes(authOrigin));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.iss !== authOrigin || !audienceValid ||
+        !Number.isFinite(Number(payload.exp)) || Number(payload.exp) <= now ||
+        (Number.isFinite(Number(payload.nbf)) && Number(payload.nbf) > now + 30) ||
+        payload.app !== "berrex" || !isUuid(payload.sub)) {
+      return { error: "UNAUTHORIZED", status: 401 };
+    }
+
+    return {
+      user: {
+        id: payload.sub,
+        email: typeof payload.email === "string" ? payload.email : "",
+      },
+    };
+  } catch {
+    return { error: "AUTH_UNAVAILABLE", status: 503 };
+  }
 }
 
 async function reserveDailyAnalysis(installationId) {
@@ -166,7 +274,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "berrex-ai", provider: "Cloudflare Workers AI", model: MODEL }, 200, origin);
     }
-    if (request.method !== "POST" || url.pathname !== "/ai") {
+    if (request.method !== "POST" || !["/ai", "/giftcard"].includes(url.pathname)) {
       return json({ error: "Not found" }, 404, origin);
     }
     if (origin && !isAllowedOrigin(origin)) {
@@ -177,6 +285,30 @@ export default {
     try { input = await request.json(); }
     catch { return json({ error: "Invalid JSON body" }, 400, origin); }
 
+    if (url.pathname === "/giftcard") {
+      const action = String(input.action || "");
+      if (!["redeem", "status"].includes(action)) {
+        return json({ error: "INVALID_ACTION" }, 400, origin);
+      }
+      const identity = await authenticateBerreXUser(request);
+      if (identity.error) {
+        return json({ error: identity.error, message: authErrorMessage(identity.error) }, identity.status, origin);
+      }
+      try {
+        // Never trust an installation ID supplied by the browser. A signed-in
+        // BerreX UUID is used as the stable owner key by the existing issuer.
+        const issuerResponse = await fetch(QUOTA_ENDPOINT, {
+          method: "POST",
+          headers: { "apikey": QUOTA_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ ...input, installationId: identity.user.id }),
+        });
+        const result = await issuerResponse.json().catch(() => null);
+        return json(result || { error: "GIFT_CARD_SERVICE_UNAVAILABLE" }, issuerResponse.status, origin);
+      } catch {
+        return json({ error: "GIFT_CARD_SERVICE_UNAVAILABLE", message: "The gift-card service is temporarily unavailable." }, 503, origin);
+      }
+    }
+
     const task = input.task === "trade-analysis" ? "trade-analysis" : "pair-insight";
     const symbol = String(input.symbol || "").slice(0, 20);
     const price = Number(task === "trade-analysis" ? input.evidence?.quote?.price : input.price);
@@ -186,12 +318,12 @@ export default {
 
     let quota = null;
     if (task === "trade-analysis") {
-      const installationId = String(input.installationId || "");
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installationId)) {
-        return json({ error: "INSTALLATION_REQUIRED", message: "Refresh BerreX and try the analysis again." }, 400, origin);
+      const identity = await authenticateBerreXUser(request);
+      if (identity.error) {
+        return json({ error: identity.error, message: authErrorMessage(identity.error) }, identity.status, origin);
       }
       try {
-        quota = await reserveDailyAnalysis(installationId);
+        quota = await reserveDailyAnalysis(identity.user.id);
       } catch (error) {
         return json({ error: "QUOTA_CHECK_FAILED", message: "We could not verify your daily AI limit. Please try again." }, 503, origin);
       }

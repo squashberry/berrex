@@ -2,6 +2,7 @@ import { createStore } from './create';
 import { uid, buzz } from '../lib/fmt';
 import { auth } from './auth';
 import { prefetchCandles } from '../engine/market';
+import { ENABLE_EMAIL_FLOWS } from '../lib/features';
 
 export type Route = { key: string; name: string; params?: any; leaving?: boolean };
 export type Mode = 'main' | 'demo';
@@ -73,6 +74,8 @@ export const nav = {
     wait(OUT, () => store.set({ stack: [] }));
   },
   sheet(name: string, params?: any) {
+    // Keep future email verification/recovery sheets registered, but inaccessible while email flows are disabled.
+    if (!ENABLE_EMAIL_FLOWS && (name === 'verify' || name === 'forgot')) return;
     if (guest() && !GUEST_SHEETS.has(name)) { const feature = label(name); name = 'authgate'; params = { feature }; }
     buzz(8);
     store.set(s => ({ sheets: [...s.sheets, { key: uid(), name, params }] }));

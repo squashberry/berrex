@@ -2,7 +2,7 @@ import { BY_SYM } from './instruments';
 import { loadCandles, market, useMarket, type TF } from './market';
 import { buildAnalysisEvidence, validateTradePlan, type AnalysisEvidence, type EngineTF } from './analysis-engine';
 import { createStore } from '../store/create';
-import { getInstallationId } from './plans';
+import { getAccessToken } from './auth';
 
 const AI_ENDPOINT = 'https://berrex-ai.squashberrypay.workers.dev/ai';
 
@@ -111,13 +111,17 @@ export async function requestAnalysis(req: AnalysisRequest): Promise<AnalysisRes
     ...(evidence.eligibility.sell.allowed ? ['SELL'] : []),
     'WAIT',
   ];
+  const accessToken = await getAccessToken();
   const response = await fetch(AI_ENDPOINT, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
     signal: req.signal,
     body: JSON.stringify({
       task: 'trade-analysis',
-      installationId: getInstallationId(),
       symbol: req.sym,
       timeframe: req.tf,
       allowedDirections,

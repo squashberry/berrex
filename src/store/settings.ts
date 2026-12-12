@@ -14,6 +14,8 @@ export type Profile = { name: string; email: string; avatar: number; joined: num
 export type Settings = {
   onboarded: boolean;
   profile: Profile | null;
+  /** Last BerreX Auth UUID used to isolate this browser's local workspace. */
+  accountId?: string;
   theme: 'light' | 'dark' | 'auto';
   watch: string[];
   alerts: Alert[];

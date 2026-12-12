@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { LogoMark } from '../ui/Logo';
+import { ENABLE_EMAIL_FLOWS } from '../lib/features';
 import { Button, Field, Segmented } from '../ui/kit';
 import { Icon } from '../lib/icons';
 import { nav } from '../store/nav';
 import { auth } from '../store/auth';
 import { seedSample } from '../store/settings';
 import { toast } from '../store/toast';
-import { signIn, signUp, verifyEmail, resendCode, requestPasswordReset, confirmPasswordReset, signInWithProvider, passwordScore, type AuthUser } from '../engine/auth';
+import { signIn, signUp, verifyEmail, resendCode, requestPasswordReset, confirmPasswordReset, passwordScore, type AuthUser } from '../engine/auth';
 
 type Mode = 'signin' | 'signup';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -52,7 +53,7 @@ export function AuthView({ initial = 'signin', onDone, onBack, onGuest, locked }
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [agree, setAgree] = useState(false);
-  const [busy, setBusy] = useState<'form' | 'google' | 'apple' | null>(null);
+  const [busy, setBusy] = useState<'form' | null>(null);
   const [err, setErr] = useState('');
   const signup = mode === 'signup';
   const strong = passwordScore(pw).ok;
@@ -65,18 +66,17 @@ export function AuthView({ initial = 'signin', onDone, onBack, onGuest, locked }
     try {
       if (signup) {
         const r = await signUp({ name: name.trim(), email: email.trim(), password: pw });
-        if (r.needsVerification || !r.user) nav.sheet('verify', { email: email.trim(), name: name.trim(), onDone });
-        else finish(r.user, true, onDone);
+        if (ENABLE_EMAIL_FLOWS && (r.needsVerification || !r.user)) {
+          nav.sheet('verify', { email: email.trim(), name: name.trim(), onDone });
+        } else if (r.user) {
+          finish(r.user, true, onDone);
+        } else {
+          throw new Error('BerreX could not start your account session. Please try again.');
+        }
       } else finish(await signIn({ email: email.trim(), password: pw }), false, onDone);
     } catch (e) { setErr(msg(e)); }
     finally { setBusy(null); }
   };
-  const social = async (p: 'google' | 'apple') => {
-    if (busy) return;
-    setErr(''); setBusy(p);
-    try { finish(await signInWithProvider(p), signup, onDone); } catch (e) { setErr(msg(e)); } finally { setBusy(null); }
-  };
-
   return (
     <div className="auth auth2">
       <header className="auth-head">
@@ -95,16 +95,11 @@ export function AuthView({ initial = 'signin', onDone, onBack, onGuest, locked }
           <Field label="Email"><input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@email.com" /></Field>
           <Field label="Password"><PasswordInput value={pw} onChange={setPw} autoComplete={signup ? 'new-password' : 'current-password'} onEnter={() => void submit()} /></Field>
           {signup && <Strength pw={pw} />}
-          {!signup && <button type="button" className="link-btn forgot" onClick={() => nav.sheet('forgot', { email })}>Forgot password?</button>}
+          {!signup && ENABLE_EMAIL_FLOWS && <button type="button" className="link-btn forgot" onClick={() => nav.sheet('forgot', { email })}>Forgot password?</button>}
           {signup && <label className="check"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /><i><Icon name="check" size={14} sw={3.2} /></i><span>I agree to the Terms and understand BerreX is for learning and is <b>not financial advice</b>.</span></label>}
           {err && <p className="form-err" role="alert"><Icon name="info" size={16} sw={2.4} />{err}</p>}
           <Button full size="lg" type="submit" disabled={!valid || !!busy}>{busy === 'form' ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}</Button>
         </form>
-        <div className="or"><span>or continue with</span></div>
-        <div className="social-row">
-          <button className="social-btn" disabled={!!busy} onClick={() => void social('google')}><i>G</i>{busy === 'google' ? 'Opening…' : 'Google'}</button>
-          <button className="social-btn" disabled={!!busy} onClick={() => void social('apple')}><i><Icon name="user" size={14} sw={2.6} /></i>{busy === 'apple' ? 'Opening…' : 'Apple'}</button>
-        </div>
         {onGuest && <button className="guest-btn" onClick={onGuest}>Continue as guest<small>Browse Home and charts only</small></button>}
         <p className="auth-foot">{signup ? 'Already have an account?' : 'New to BerreX?'} <button className="link-btn" onClick={() => switchMode(signup ? 'signin' : 'signup')}>{signup ? 'Sign in' : 'Create account'}</button></p>
       </div>
