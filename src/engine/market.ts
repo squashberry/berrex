@@ -254,21 +254,6 @@ function emit() {
   else emitTimer = window.setTimeout(flushEmit, wait);
 }
 
-function updateBrxQuote() {
-  const previous = snapshot.quotes[BRX_SYM];
-  if (!previous) return;
-  const quote = makeBrxQuote(Date.now(), previous);
-  if (quote.ts === previous.ts) return;
-  snapshot = {
-    ...snapshot,
-    quotes: { ...snapshot.quotes, [BRX_SYM]: quote },
-    tick: snapshot.tick + 1,
-    ts: Math.max(snapshot.ts, quote.ts),
-  };
-  updateCachedCandles(BRX_SYM, quote);
-  emit();
-}
-
 function updateCachedCandles(sym: string, quote: Quote) {
   if (!quote.live || quote.price <= 0 || quote.ts <= 0) return;
   for (const [key, rows] of candleCache) {
@@ -335,7 +320,7 @@ function acceptQuoteResponse(body: any) {
       low24: Number(row.low24) > 0 ? Number(row.low24) : price,
       spark: spark.length ? spark : [price],
       dir: previous.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
-      ts: quoteTs, live: true, provider: 'Yahoo Finance',
+      ts: quoteTs, live: true, provider: instrument.simulated ? 'BerreX simulator' : 'Yahoo Finance',
     };
     next[sym] = quote;
     updateCachedCandles(sym, quote);
@@ -664,17 +649,13 @@ let started = false;
 function startMarketFeed() {
   if (started || typeof window === 'undefined') return;
   started = true;
-  updateBrxQuote();
   void refreshQuotes();
   void startBiquoteStream();
   window.setInterval(() => {
-    if (document.hidden) return;
-    updateBrxQuote();
-    if (Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
-  }, 5000);
+    if (!document.hidden && Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
+  }, 15000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
-      updateBrxQuote();
       if (Date.now() - lastSnapshotFetchAt >= SHARED_SNAPSHOT_REFRESH_MS) void refreshQuotes();
       void startBiquoteStream();
     }
