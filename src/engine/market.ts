@@ -710,21 +710,32 @@ export async function refreshSymbol(_sym: string) {
 function isDerivSynthetic(row: any): boolean {
   const marketName = String(row?.market ?? '').toLowerCase();
   const submarket = String(row?.submarket ?? '').toLowerCase();
-  const display = String(row?.display_name ?? '').toLowerCase();
-  const symbol = String(row?.symbol ?? '').toLowerCase();
-  return marketName.includes('synthetic') || submarket.includes('synthetic')
-    || submarket.includes('derived') || /volatility|boom|crash|step index|jump index|range break|drift|skew|dex|multi step|trek|daily reset/.test(display)
-    || /^(1hz)?(volatility|boom|crash|step|jump|range|drift|skew|dex|trek)/.test(symbol);
+  const subgroup = String(row?.subgroup ?? '').toLowerCase();
+  const symbolType = String(row?.underlying_symbol_type ?? '').toLowerCase();
+  const display = String(row?.underlying_symbol_name ?? row?.display_name ?? '').toLowerCase();
+  const symbol = String(row?.underlying_symbol ?? row?.symbol ?? '').toLowerCase();
+
+  // The current Deriv API schema calls the code "underlying_symbol" and
+  // the label "underlying_symbol_name". Keep legacy field support as well.
+  return marketName.includes('synthetic')
+    || submarket.includes('synthetic')
+    || subgroup.includes('synthetic')
+    || symbolType.includes('synthetic')
+    || submarket.includes('derived')
+    || /volatility|boom|crash|step index|jump index|range break|drift|skew|dex|multi step|trek|daily reset/.test(display)
+    || /^(1hz)?(volatility|boom|crash|step|jump|range|drift|skew|dex|trek|r_\\d|jd\\d|stp)/.test(symbol);
 }
 
 function addDerivInstrument(row: any): string | null {
-  const providerSymbol = String(row?.symbol ?? '').trim();
+  const providerSymbol = String(row?.underlying_symbol ?? row?.symbol ?? '').trim();
   if (!providerSymbol || !isDerivSynthetic(row)) return null;
   const sym = providerSymbol;
   if (!BY_SYM[sym]) {
-    const display = String(row?.display_name ?? providerSymbol).trim();
+    const display = String(row?.underlying_symbol_name ?? row?.display_name ?? providerSymbol).trim();
     const pipSize = Number(row?.pip_size);
-    const digits = Number.isFinite(pipSize) && pipSize >= 0 && pipSize <= 10 ? pipSize : 2;
+    const digits = Number.isFinite(pipSize) && pipSize > 0 && pipSize < 1
+      ? Math.max(0, Math.min(10, Math.round(-Math.log10(pipSize))))
+      : Number.isFinite(pipSize) && pipSize >= 0 && pipSize <= 10 ? pipSize : 2;
     const instrument = {
       sym, name: display, cat: 'synthetics' as const, base: display, quote: 'USD',
       price: 0, vol: 0.03, digits, pip: Math.pow(10, -digits), spreadPips: 0,
@@ -800,10 +811,10 @@ function handleDerivMessage(message: any) {
       const sym = addDerivInstrument(row);
       if (sym) symbols.push(String(row.symbol));
     }
-    // Deriv accepts an array of symbols, so one subscription request covers
-    // the complete synthetic-index catalogue without opening extra sockets.
-    if (symbols.length) {
-      try { derivSocket?.send(JSON.stringify({ ticks: symbols, subscribe: 1 })); } catch { /* reconnect handles it */ }
+    // The Deriv ticks schema takes one symbol per subscription request.
+    // Multiplex all subscriptions over this single WebSocket connection.
+    for (const symbol of symbols) {
+      try { derivSocket?.send(JSON.stringify({ ticks: symbol, subscribe: 1 })); } catch { /* reconnect handles it */ }
     }
   }
   if (message?.msg_type === 'tick' && message.tick) applyDerivTick(message.tick);
@@ -827,7 +838,7 @@ function startDerivStream() {
     derivSocket = ws;
     ws.onopen = () => {
       derivRetryDelay = 2000;
-      ws.send(JSON.stringify({ active_symbols: 'full' }));
+      ws.send(JSON.stringify({ active_symbols: 'full', req_id: ++derivRequestId }));
     };
     ws.onmessage = event => {
       try { handleDerivMessage(JSON.parse(String(event.data))); } catch { /* ignore malformed provider frames */ }
