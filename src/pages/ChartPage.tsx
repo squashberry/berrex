@@ -28,11 +28,13 @@ export function ChartPage({ params }: { params: { sym: string } }) {
   const [draw, setDraw] = useState(false);
   const tf = prefs.tf as TF;
   const candles = getCandles(sym, tf, 300);
-  const ready = candles.length > 1;
+  const ready = i.simulated ? candles.length > 0 : candles.length > 1;
   const [err, setErr] = useState('');
 
-  // load real history; keep retrying while empty
+  // External instruments load provider history. BRX candles are generated
+  // locally, so they need no fetch, retry loop or Cloudflare request.
   useEffect(() => {
+    if (i.simulated) { setErr(''); return; }
     let alive = true;
     const go = () => loadCandles(sym, tf, 300).then(() => alive && setErr('')).catch(e => alive && setErr(e instanceof Error ? e.message : 'Chart data unavailable'));
     void go();
