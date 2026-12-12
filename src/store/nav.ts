@@ -18,7 +18,7 @@ export const useNav = () => store.use();
  */
 const GUEST_TABS = new Set(['home']);
 const GUEST_PAGES = new Set(['asset', 'chart', 'auth']);
-const GUEST_SHEETS = new Set(['authgate', 'verify', 'forgot', 'indicators', 'chartset', 'tip', 'riskNotice']);
+const GUEST_SHEETS = new Set(['authgate', 'indicators', 'chartset', 'tip', 'riskNotice']);
 const FEATURE: Record<string, string> = {
   markets: 'Markets', wallet: 'your Wallet', profile: 'your Profile', analyse: 'AI Analyse', trade: 'trade plans', plans: 'plans and subscriptions',
   news: 'market news', calendar: 'the economic calendar', learn: 'Learn', lesson: 'lessons', tools: 'trading tools', risk: 'the risk calculator', heatmap: 'the heatmap', alerts: 'price alerts', compare: 'market compare',
