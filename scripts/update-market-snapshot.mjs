@@ -16,6 +16,7 @@ const freshQuotes = new Map();
 const failures = [];
 const batchSize = 40;
 const BRX_DAY = 24 * 60 * 60 * 1000;
+const BRX_LAUNCH = Date.UTC(2026, 11, 12);
 const BRX_TICK_MS = 60 * 1000;
 
 function brxNoise(seed) {
@@ -27,14 +28,17 @@ function brxNoise(seed) {
 }
 
 function brxPriceAt(timestamp) {
-  const days = timestamp / BRX_DAY;
+  const days = (timestamp - BRX_LAUNCH) / BRX_DAY;
   const intraday = (timestamp % BRX_DAY) / BRX_DAY;
   const cycle =
     0.055 * Math.sin((2 * Math.PI * days) / 10.5) +
     0.022 * Math.sin((2 * Math.PI * days) / 2.7) +
     0.012 * Math.sin((2 * Math.PI * days) / 0.8) +
-    0.006 * Math.sin(2 * Math.PI * intraday - 1.4);
-  const noise = (brxNoise(Math.floor(timestamp / BRX_TICK_MS)) - 0.5) * 0.003;
+    0.006 * (Math.sin(2 * Math.PI * intraday - 1.4) - Math.sin(-1.4));
+  const noise = (
+    brxNoise(Math.floor(timestamp / BRX_TICK_MS)) -
+    brxNoise(Math.floor(BRX_LAUNCH / BRX_TICK_MS))
+  ) * 0.003;
   return Math.max(0.5, Math.exp(cycle + noise));
 }
 
