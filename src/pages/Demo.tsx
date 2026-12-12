@@ -160,7 +160,7 @@ export function DemoAsset({ params }: { params: { sym: string } }) {
   const pend = d.pending.filter(p => p.sym === sym);
   return (
     <div className="page-scroll with-bar demo-page">
-      <PageHeader title={i.name} sub={i.simulated ? `${sym} · simulated demo market` : `${sym} · demo`} />
+      <PageHeader title={i.name} sub={i.simulated ? `${sym} · synthetic demo market` : `${sym} · demo`} />
       <section className="asset-hero"><AssetIcon sym={sym} size={52} /><div className="ah-price"><small>Live price</small><b><LivePrice sym={sym} size={34} /></b></div><Delta v={q.change} big /></section>
       <PriceChart sym={sym} demo />
       <div className="stat-grid">

@@ -14,7 +14,7 @@ export type Quote = {
   dir: 1 | -1 | 0;
   ts: number;
   live: boolean;
-  provider?: 'Yahoo Finance' | 'Biquote' | 'BerreX simulator';
+  provider?: 'Yahoo Finance' | 'Biquote' | 'BerreX synthetic';
 };
 export type MarketStatus = 'loading' | 'live' | 'error';
 export type Market = {
@@ -170,20 +170,41 @@ function brxNoise(seed: number): number {
   return (x >>> 0) / 4294967295;
 }
 
-/** Deterministic synthetic price model mirrored by the existing shared-snapshot publisher. */
+/** Smooth deterministic value noise: random anchors blended between time buckets. */
+function brxValueNoise(timestamp: number, period: number, salt: number): number {
+  const position = (timestamp - BRX_LAUNCH) / period;
+  const bucket = Math.floor(position);
+  const fraction = position - bucket;
+  const smooth = fraction * fraction * (3 - 2 * fraction);
+  const seed = salt * 104729;
+  const from = brxNoise(bucket + seed) * 2 - 1;
+  const to = brxNoise(bucket + 1 + seed) * 2 - 1;
+  return from + (to - from) * smooth;
+}
+
+/**
+ * Multi-timescale synthetic market movement.
+ * There are no repeating sine cycles: short-term changes move with persistent
+ * medium-term trends, while slower layers create broader market regimes.
+ * The same deterministic model is mirrored by the shared snapshot publisher.
+ */
+function brxLogMovement(timestamp: number): number {
+  return (
+    0.000025 * brxValueNoise(timestamp, BRX_TICK_MS, 11) +
+    0.00010 * brxValueNoise(timestamp, 5 * BRX_TICK_MS, 23) +
+    0.0014 * brxValueNoise(timestamp, 30 * BRX_TICK_MS, 37) +
+    0.0030 * brxValueNoise(timestamp, 3 * 60 * 1000, 41) +
+    0.0060 * brxValueNoise(timestamp, 15 * 60 * 1000, 53) +
+    0.0110 * brxValueNoise(timestamp, 60 * 60 * 1000, 67) +
+    0.0180 * brxValueNoise(timestamp, 6 * 60 * 60 * 1000, 79) +
+    0.0300 * brxValueNoise(timestamp, BRX_DAY, 97) +
+    0.0350 * brxValueNoise(timestamp, 5 * BRX_DAY, 107)
+  );
+}
+
 function brxPriceAt(timestamp: number): number {
-  const days = (timestamp - BRX_LAUNCH) / BRX_DAY;
-  const intraday = (timestamp % BRX_DAY) / BRX_DAY;
-  const cycle =
-    0.055 * Math.sin((2 * Math.PI * days) / 10.5) +
-    0.022 * Math.sin((2 * Math.PI * days) / 2.7) +
-    0.012 * Math.sin((2 * Math.PI * days) / 0.8) +
-    0.006 * (Math.sin(2 * Math.PI * intraday - 1.4) - Math.sin(-1.4));
-  const noise = (
-    brxNoise(Math.floor(timestamp / BRX_TICK_MS)) -
-    brxNoise(Math.floor(BRX_LAUNCH / BRX_TICK_MS))
-  ) * 0.00025;
-  return Math.max(0.5, Math.exp(cycle + noise));
+  // Keep the launch quote anchored at exactly $1.00.
+  return Math.max(0.5, Math.exp(brxLogMovement(timestamp) - brxLogMovement(BRX_LAUNCH)));
 }
 
 function makeBrxQuote(timestamp: number, previous?: Quote): Quote {
@@ -192,7 +213,7 @@ function makeBrxQuote(timestamp: number, previous?: Quote): Quote {
   const windowStart = Math.max(BRX_LAUNCH, ts - BRX_DAY);
   const open24 = brxPriceAt(windowStart);
   const daySamples = Array.from({ length: 97 }, (_, index) => brxPriceAt(windowStart + (ts - windowStart) * index / 96));
-  const spread = price * 0.0008;
+  const spread = price * 0.0002;
   return {
     sym: BRX_SYM,
     price,
@@ -206,7 +227,7 @@ function makeBrxQuote(timestamp: number, previous?: Quote): Quote {
     dir: previous?.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
     ts,
     live: true,
-    provider: 'BerreX simulator',
+    provider: 'BerreX synthetic',
   };
 }
 
@@ -229,7 +250,7 @@ function makeBrxCandles(tf: TF, count: number, timestamp = Date.now()): Candle[]
       h: Math.max(...samples),
       l: Math.min(...samples),
       c: samples[samples.length - 1],
-      v: Math.round(80 + brxNoise(bucket + 731) * 4200),
+      v: Math.round((8000 + brxNoise(bucket + 731) * 34000) * (step / 3600000)),
     };
   });
 }
@@ -344,7 +365,7 @@ function acceptQuoteResponse(body: any) {
       low24: Number(row.low24) > 0 ? Number(row.low24) : price,
       spark: spark.length ? spark : [price],
       dir: previous.live ? (price > previous.price ? 1 : price < previous.price ? -1 : 0) : 0,
-      ts: quoteTs, live: true, provider: instrument.simulated ? 'BerreX simulator' : 'Yahoo Finance',
+      ts: quoteTs, live: true, provider: instrument.simulated ? 'BerreX synthetic' : 'Yahoo Finance',
     };
     next[sym] = quote;
     updateCachedCandles(sym, quote);

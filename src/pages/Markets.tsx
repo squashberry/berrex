@@ -38,7 +38,7 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
   return (
     <div className="page-scroll">
       <TopBar demo={demo} />
-      <div className="page-title"><h1>{demo ? 'Demo markets' : 'Markets'}</h1><small>{demo ? 'Pick a market to open a paper trade' : `Shared feed · ${INSTRUMENTS.length} instruments across 7 asset classes · BRX is simulated`}</small></div>
+      <div className="page-title"><h1>{demo ? 'Demo markets' : 'Markets'}</h1><small>{demo ? 'Pick a market to open a paper trade' : `Shared feed · ${INSTRUMENTS.length} instruments across 7 asset classes · BRX is a synthetic asset`}</small></div>
       <div className="search-box"><Icon name="search" size={19} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search assets" aria-label="Search assets" />
         {q && <button className="icon-btn" onClick={() => setQ('')} aria-label="Clear"><Icon name="x" size={16} sw={2.6} /></button>}
         <button className="circle-btn y sm" onClick={() => nav.sheet('sort')} aria-label="Sort"><Icon name="sliders" size={18} sw={2.2} /></button>
@@ -54,7 +54,7 @@ export function MarketBrowser({ demo = false }: { demo?: boolean }) {
           {list.map((i, k) => (
             <Fragment key={i.sym}>
             {!demo && k === 6 && <AdSlot slot="markets" />}
-            <AssetRow sym={i.sym} sub={i.simulated ? 'BRX/USD · Simulated asset' : undefined} onClick={() => open(i.sym)} right={demo ? undefined : (
+            <AssetRow sym={i.sym} sub={i.simulated ? 'BRX/USD · Synthetic asset' : undefined} onClick={() => open(i.sym)} right={demo ? undefined : (
               <span className={s.watch.includes(i.sym) ? 'star on' : 'star'} role="button" tabIndex={0} aria-label="Toggle watchlist" onClick={e => { e.stopPropagation(); toggleWatch(i.sym); }}><Icon name="star" size={18} fill={s.watch.includes(i.sym) ? 'currentColor' : 'none'} /></span>
             )} />
             </Fragment>
