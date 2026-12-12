@@ -3,7 +3,7 @@ import { useMarket } from '../engine/market';
 import { BY_SYM, type Cat } from '../engine/instruments';
 import { useSettings } from './settings';
 
-export const CAT_COLOR: Record<Cat, string> = { forex: '#2B59FF', crypto: '#F7931A', metals: '#FFDD2A', stocks: '#22B04B', etfs: '#477D83', indices: '#5778A8', commodities: '#A87942' };
+export const CAT_COLOR: Record<Cat, string> = { forex: '#2B59FF', crypto: '#F7931A', metals: '#FFDD2A', stocks: '#22B04B', etfs: '#477D83', indices: '#5778A8', commodities: '#A87942', synthetics: '#2563EB' };
 
 export function usePortfolio() {
   const { holdings } = useSettings();
