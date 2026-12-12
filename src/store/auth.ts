@@ -5,7 +5,7 @@ import { resetDemo } from './demo';
 
 type AuthState = { user: AuthUser | null };
 
-// The trusted session is owned by the dedicated BerreX Supabase project.
+// The trusted session is owned by Better Auth in the dedicated BerreX D1 database.
 // Do not persist a second copy of tokens or user identity in this UI store.
 const store = createStore<AuthState>(null, { user: null });
 
