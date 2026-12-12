@@ -148,9 +148,9 @@ export type Pending = { plan: Exclude<PlanId, 'free'>; period: Period; at: numbe
 /* ───── payment config (admin provides these) ───── */
 /** The B Giftcard is sold through Game4Gambia's existing paid checkout. */
 export const GIFT_CARD_SHOP_URL = 'https://game4gambia.pages.dev/#/games/berrex';
-const G4G_SUPABASE_URL = 'https://thcxylgigshrcqthsdat.supabase.co';
-const G4G_PUBLISHABLE_KEY = 'sb_publishable_fVYwlr6P-VpN2lUXoXj60A_pKLfFJLX';
-const G4G_GIFTCARD_ENDPOINT = G4G_SUPABASE_URL + '/functions/v1/g4g-berrex-giftcard';
+// BerreX Worker validates the dedicated BerreX session, then forwards to the
+// existing Game4Gambia B Giftcard issuer. The browser never calls G4G directly.
+const BERREX_GIFTCARD_ENDPOINT = 'https://berrex-ai.squashberrypay.workers.dev/giftcard';
 
 export function getInstallationId(): string {
   const saved = settings.get().installationId;
@@ -169,9 +169,10 @@ export function getInstallationId(): string {
 }
 
 async function giftCardRequest(body: Record<string, unknown>) {
-  const response = await fetch(G4G_GIFTCARD_ENDPOINT, {
+  const accessToken = await getAccessToken();
+  const response = await fetch(BERREX_GIFTCARD_ENDPOINT, {
     method: 'POST',
-    headers: { apikey: G4G_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   const result = await response.json().catch(() => null);
@@ -182,8 +183,9 @@ async function giftCardRequest(body: Record<string, unknown>) {
 }
 
 export async function syncGiftCardSubscription(): Promise<void> {
+  if (!auth.user()) return;
   try {
-    const result = await giftCardRequest({ action: 'status', installationId: getInstallationId() });
+    const result = await giftCardRequest({ action: 'status' });
     const remote = result.subscription;
     const local = settings.get().sub;
     if (remote && ['pro', 'plus'].includes(remote.plan) && ['monthly', 'yearly'].includes(remote.period)) {
@@ -225,13 +227,13 @@ export type PaidPlan = Exclude<PlanId, 'free'>;
 
 /** Redeem a B Giftcard against the Game4Gambia server; the server is authoritative. */
 export async function redeemGiftCard(req: { code: string; plan: PaidPlan; period: Period }): Promise<Outcome> {
+  if (!auth.user()) return { ok: false, error: 'Sign in to your BerreX account before redeeming a B Giftcard.' };
   try {
     const result = await giftCardRequest({
       action: 'redeem',
       code: req.code,
       plan: req.plan,
       period: req.period,
-      installationId: getInstallationId(),
     });
     const remote = result.subscription;
     if (!remote || remote.plan !== req.plan || remote.period !== req.period
