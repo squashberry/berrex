@@ -1,4 +1,4 @@
-export type Cat = 'forex' | 'crypto' | 'metals' | 'stocks' | 'etfs' | 'indices' | 'commodities';
+export type Cat = 'forex' | 'crypto' | 'metals' | 'stocks' | 'etfs' | 'indices' | 'commodities' | 'synthetics';
 
 export type Instrument = {
   sym: string;
@@ -23,6 +23,9 @@ export type Instrument = {
   mcap?: string;
   /** BerreX-generated market. Never request quotes or candles from external providers. */
   simulated?: boolean;
+  /** Exact symbol identifier supplied by Deriv's active-symbol catalogue. */
+  providerSymbol?: string;
+  source?: 'Deriv';
 };
 
 const fx = (sym: string, name: string, price: number, vol: number, o: Partial<Instrument> = {}): Instrument => {
@@ -276,6 +279,7 @@ export const CATS: { id: Cat | 'all'; label: string }[] = [
   { id: 'etfs', label: 'ETFs' },
   { id: 'indices', label: 'Indices' },
   { id: 'commodities', label: 'Commodities' },
+  { id: 'synthetics', label: 'Synthetic Indices' },
 ];
 
 export const CURRENCY_SYMBOL: Record<string, string> = { EUR: '€', USD: '$', GBP: '£', JPY: '¥', AUD: 'A$', CAD: 'C$', CHF: 'Fr', NZD: 'NZ$' };
