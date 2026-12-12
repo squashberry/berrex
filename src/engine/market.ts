@@ -592,7 +592,6 @@ function scheduleBiquoteReconnect(delay = 10000) {
   biquoteRetryTimer = window.setTimeout(() => {
     biquoteRetryTimer = 0;
     void startBiquoteStream();
-  startDerivStream();
   }, delay);
 }
 
@@ -879,6 +878,7 @@ function startMarketFeed() {
   updateBrxQuote();
   void refreshQuotes();
   void startBiquoteStream();
+  startDerivStream();
   // BRX's synthetic quote is recalculated locally every second.
   // This does not fetch data or consume Cloudflare requests.
   window.setInterval(() => {
