@@ -135,15 +135,13 @@ export async function verifyEmail(input: {
   name?: string;
 }): Promise<AuthUser> {
   ensureAuthOrigin();
-  const { data, error } = await authClient.emailOtp.verifyEmail({
+  const { error } = await authClient.emailOtp.verifyEmail({
     email: input.email.trim().toLowerCase(),
     otp: input.code.trim(),
   });
   if (error) throw new Error(errorMessage(error, "That verification code is invalid or has expired."));
 
-  const current = await readCurrentUser();
-  const responseUser = data?.user;
-  const user = current ?? (responseUser?.id ? toAuthUser(responseUser) : null);
+  const user = await readCurrentUser();
   if (!user) throw new Error("Your email was verified, but BerreX could not start your session. Please sign in.");
   announceAuthChange("SIGNED_IN");
   return user;
@@ -178,7 +176,6 @@ export async function confirmPasswordReset(input: {
     password: input.password,
   });
   if (error) throw new Error(errorMessage(error, "That code is invalid or has expired."));
-  await authClient.signOut();
   announceAuthChange("SIGNED_OUT");
 }
 
