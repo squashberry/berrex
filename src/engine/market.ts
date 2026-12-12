@@ -158,6 +158,7 @@ let biquoteCatalogLoading: Promise<void> | null = null;
 
 const BRX_SYM = 'BRX/USD';
 const BRX_DAY = 24 * 60 * 60 * 1000;
+const BRX_LAUNCH = Date.UTC(2026, 11, 12);
 const BRX_TICK_MS = 60 * 1000;
 
 /** Stable pseudo-random values make the same BRX market appear on every device. */
@@ -171,14 +172,17 @@ function brxNoise(seed: number): number {
 
 /** A deterministic synthetic market model: no external feed, polling or server tick. */
 function brxPriceAt(timestamp: number): number {
-  const days = timestamp / BRX_DAY;
+  const days = (timestamp - BRX_LAUNCH) / BRX_DAY;
   const intraday = (timestamp % BRX_DAY) / BRX_DAY;
   const cycle =
     0.055 * Math.sin((2 * Math.PI * days) / 10.5) +
     0.022 * Math.sin((2 * Math.PI * days) / 2.7) +
     0.012 * Math.sin((2 * Math.PI * days) / 0.8) +
-    0.006 * Math.sin(2 * Math.PI * intraday - 1.4);
-  const noise = (brxNoise(Math.floor(timestamp / BRX_TICK_MS)) - 0.5) * 0.003;
+    0.006 * (Math.sin(2 * Math.PI * intraday - 1.4) - Math.sin(-1.4));
+  const noise = (
+    brxNoise(Math.floor(timestamp / BRX_TICK_MS)) -
+    brxNoise(Math.floor(BRX_LAUNCH / BRX_TICK_MS))
+  ) * 0.003;
   return Math.max(0.5, Math.exp(cycle + noise));
 }
 
@@ -664,7 +668,7 @@ function startMarketFeed() {
 }
 startMarketFeed();
 
-/** Real OHLC history is loaded on demand; the one-candle fallback is the latest real quote, never fabricated history. */
+/** Real assets load provider OHLC; BRX candles are generated locally from its deterministic simulated market. */
 export function getCandles(sym: string, tf: TF, count = 90): Candle[] {
   if (BY_SYM[sym]?.simulated) return makeBrxCandles(tf, count);
   const key = `${sym}|${tf}`;
