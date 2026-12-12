@@ -7,7 +7,6 @@ type ResendEmailResponse = { id?: string; message?: string };
 type Env = {
   BERREX_AUTH_DB: unknown;
   BETTER_AUTH_SECRET: string;
-  BETTER_AUTH_URL: string;
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
 };
@@ -80,14 +79,14 @@ async function sendOtpEmail(env: Env, email: string, otp: string, type: string) 
   }
 }
 
-function createBerreXAuth(env: Env) {
-  if (!env.BERREX_AUTH_DB || !env.BETTER_AUTH_SECRET || !env.BETTER_AUTH_URL) {
+function createBerreXAuth(env: Env, baseURL: string) {
+  if (!env.BERREX_AUTH_DB || !env.BETTER_AUTH_SECRET || !baseURL) {
     throw new Error("BerreX authentication is not fully configured.");
   }
 
   return betterAuth({
     appName: "BerreX",
-    baseURL: env.BETTER_AUTH_URL,
+    baseURL,
     basePath: "/api/auth",
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: TRUSTED_ORIGINS,
@@ -157,7 +156,11 @@ async function ensureMigrations(auth: ReturnType<typeof createBerreXAuth>, datab
 
 export async function onRequest(context: { request: Request; env: Env }) {
   try {
-    const auth = createBerreXAuth(context.env);
+    const requestUrl = new URL(context.request.url);
+    const host = requestUrl.hostname.toLowerCase();
+    const trustedHost = host === "berrex.pages.dev" || host.endsWith(".berrex.pages.dev") || host === "localhost" || host === "127.0.0.1";
+    if (!trustedHost) return new Response("Not found", { status: 404 });
+    const auth = createBerreXAuth(context.env, requestUrl.origin);
     await ensureMigrations(auth, context.env.BERREX_AUTH_DB as object);
     return await auth.handler(context.request);
   } catch (error) {
