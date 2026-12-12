@@ -27,19 +27,39 @@ function brxNoise(seed) {
   return (x >>> 0) / 4294967295;
 }
 
+/** Smooth deterministic value noise: random anchors blended between time buckets. */
+function brxValueNoise(timestamp, period, salt) {
+  const position = (timestamp - BRX_LAUNCH) / period;
+  const bucket = Math.floor(position);
+  const fraction = position - bucket;
+  const smooth = fraction * fraction * (3 - 2 * fraction);
+  const seed = salt * 104729;
+  const from = brxNoise(bucket + seed) * 2 - 1;
+  const to = brxNoise(bucket + 1 + seed) * 2 - 1;
+  return from + (to - from) * smooth;
+}
+
+/**
+ * Multi-timescale synthetic market movement. No repeating sine cycles.
+ * Kept in sync with the browser's BRX pricing model.
+ */
+function brxLogMovement(timestamp) {
+  return (
+    0.000025 * brxValueNoise(timestamp, BRX_TICK_MS, 11) +
+    0.00010 * brxValueNoise(timestamp, 5 * BRX_TICK_MS, 23) +
+    0.0014 * brxValueNoise(timestamp, 30 * BRX_TICK_MS, 37) +
+    0.0030 * brxValueNoise(timestamp, 3 * 60 * 1000, 41) +
+    0.0060 * brxValueNoise(timestamp, 15 * 60 * 1000, 53) +
+    0.0110 * brxValueNoise(timestamp, 60 * 60 * 1000, 67) +
+    0.0180 * brxValueNoise(timestamp, 6 * 60 * 60 * 1000, 79) +
+    0.0300 * brxValueNoise(timestamp, BRX_DAY, 97) +
+    0.0350 * brxValueNoise(timestamp, 5 * BRX_DAY, 107)
+  );
+}
+
 function brxPriceAt(timestamp) {
-  const days = (timestamp - BRX_LAUNCH) / BRX_DAY;
-  const intraday = (timestamp % BRX_DAY) / BRX_DAY;
-  const cycle =
-    0.055 * Math.sin((2 * Math.PI * days) / 10.5) +
-    0.022 * Math.sin((2 * Math.PI * days) / 2.7) +
-    0.012 * Math.sin((2 * Math.PI * days) / 0.8) +
-    0.006 * (Math.sin(2 * Math.PI * intraday - 1.4) - Math.sin(-1.4));
-  const noise = (
-    brxNoise(Math.floor(timestamp / BRX_TICK_MS)) -
-    brxNoise(Math.floor(BRX_LAUNCH / BRX_TICK_MS))
-  ) * 0.00025;
-  return Math.max(0.5, Math.exp(cycle + noise));
+  // Keep the launch quote anchored at exactly $1.00.
+  return Math.max(0.5, Math.exp(brxLogMovement(timestamp) - brxLogMovement(BRX_LAUNCH)));
 }
 
 function makeBrxQuote(timestamp) {
@@ -48,7 +68,7 @@ function makeBrxQuote(timestamp) {
   const windowStart = Math.max(BRX_LAUNCH, ts - BRX_DAY);
   const open24 = brxPriceAt(windowStart);
   const samples = Array.from({ length: 97 }, (_, index) => brxPriceAt(windowStart + (ts - windowStart) * index / 96));
-  const spread = price * 0.0008;
+  const spread = price * 0.0002;
   return {
     sym: 'BRX/USD',
     price,
