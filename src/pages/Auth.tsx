@@ -74,7 +74,14 @@ export function AuthView({ initial = 'signin', onDone, onBack, onGuest, locked }
   const social = async (p: 'google' | 'apple') => {
     if (busy) return;
     setErr(''); setBusy(p);
-    try { finish(await signInWithProvider(p), signup, onDone); } catch (e) { setErr(msg(e)); } finally { setBusy(null); }
+    try {
+      // Supabase redirects to the selected provider. The restored BerreX
+      // session is picked up by App after the provider redirects back.
+      await signInWithProvider(p);
+    } catch (e) {
+      setErr(msg(e));
+      setBusy(null);
+    }
   };
 
   return (
