@@ -800,9 +800,10 @@ function handleDerivMessage(message: any) {
       const sym = addDerivInstrument(row);
       if (sym) symbols.push(String(row.symbol));
     }
-    // Subscribe to every currently listed Deriv synthetic index over this one socket.
-    for (const symbol of symbols) {
-      try { derivSocket?.send(JSON.stringify({ ticks: symbol, subscribe: 1 })); } catch { /* reconnect handles it */ }
+    // Deriv accepts an array of symbols, so one subscription request covers
+    // the complete synthetic-index catalogue without opening extra sockets.
+    if (symbols.length) {
+      try { derivSocket?.send(JSON.stringify({ ticks: symbols, subscribe: 1 })); } catch { /* reconnect handles it */ }
     }
   }
   if (message?.msg_type === 'tick' && message.tick) applyDerivTick(message.tick);
@@ -826,7 +827,7 @@ function startDerivStream() {
     derivSocket = ws;
     ws.onopen = () => {
       derivRetryDelay = 2000;
-      ws.send(JSON.stringify({ active_symbols: 'full', product_type: 'basic' }));
+      ws.send(JSON.stringify({ active_symbols: 'full' }));
     };
     ws.onmessage = event => {
       try { handleDerivMessage(JSON.parse(String(event.data))); } catch { /* ignore malformed provider frames */ }
