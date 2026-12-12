@@ -170,7 +170,7 @@ function brxNoise(seed: number): number {
   return (x >>> 0) / 4294967295;
 }
 
-/** A deterministic synthetic market model: no external feed, polling or server tick. */
+/** Deterministic synthetic price model mirrored by the existing shared-snapshot publisher. */
 function brxPriceAt(timestamp: number): number {
   const days = (timestamp - BRX_LAUNCH) / BRX_DAY;
   const intraday = (timestamp % BRX_DAY) / BRX_DAY;
