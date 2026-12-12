@@ -41,7 +41,18 @@ export function PortfolioCard() {
           </>
         )}
       </div>
-      {!p.empty && <div className="pc-chart"><Sparkline data={p.series.map(x => x.v)} up={p.day >= 0} w={320} h={54} stroke={2.2} /></div>}
+      {!p.empty && (() => {
+        const vals = p.series.map(x => x.v).filter(v => Number.isFinite(v) && v > 0);
+        const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+        // Same vertical mapping as Sparkline (3px pad inside a 54px box), so the marker lands on the line's end.
+        const y = vals.length > 1 ? (3 + (1 - (vals[vals.length - 1] - lo) / span) * 48) / 54 : 0.5;
+        return (
+          <div className={`pc-chart ${p.day >= 0 ? 'up' : 'down'}`} aria-hidden="true">
+            <Sparkline data={p.series.map(x => x.v)} up={p.day >= 0} w={320} h={54} stroke={2.2} stretch />
+            {vals.length > 1 && <i className="pc-dot" style={{ top: `${(y * 100).toFixed(2)}%` }} />}
+          </div>
+        );
+      })()}
       <div className="cat-row">
         {CATS.map((c, i) => (
           <button key={c.id} className="cat" style={{ animationDelay: `${i * 70}ms` }} onClick={() => nav.goMarkets(c.id)}>

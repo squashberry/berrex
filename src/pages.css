@@ -433,3 +433,13 @@
 @keyframes clDot { 0%, 60%, 100% { transform: translateY(0); opacity: .35; } 30% { transform: translateY(-3px); opacity: 1; } }
 .cp-body .chart-loader { height: 100%; }
 @media (prefers-reduced-motion: reduce) { .cl-logo i, .cl-logo svg, .cl-dots s { animation: none; } .cl-logo i { opacity: .25; } }
+
+/* Portfolio card chart: faint grid, soft fade and a glowing marker on the latest value */
+.pc-chart { position: relative; background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(33.33% - 1px), color-mix(in srgb, var(--ink) 7%, transparent) calc(33.33% - 1px), color-mix(in srgb, var(--ink) 7%, transparent) 33.33%); background-size: 100% 100%; }
+.pc-chart svg { display: block; }
+.pc-dot { position: absolute; right: 0; width: 10px; height: 10px; margin: -5px -5px 0 0; border-radius: 50%; background: var(--up); box-shadow: 0 0 0 3px var(--card), 0 0 0 5px color-mix(in srgb, var(--up) 35%, transparent), 0 4px 10px -2px color-mix(in srgb, var(--up) 70%, transparent); }
+.pc-chart.down .pc-dot { background: var(--down); box-shadow: 0 0 0 3px var(--card), 0 0 0 5px color-mix(in srgb, var(--down) 35%, transparent), 0 4px 10px -2px color-mix(in srgb, var(--down) 70%, transparent); }
+.pc-dot::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid currentColor; color: var(--up); opacity: 0; animation: pcPing 2.2s ease-out infinite; }
+.pc-chart.down .pc-dot::after { color: var(--down); }
+@keyframes pcPing { 0% { transform: scale(.6); opacity: .7; } 100% { transform: scale(2.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pc-dot::after { animation: none; } }

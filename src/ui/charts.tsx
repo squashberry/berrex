@@ -27,7 +27,7 @@ function smooth(pts: [number, number][]) {
   return d;
 }
 
-export function Sparkline({ data, up, w = 60, h = 30, fill = true, stroke = 1.8 }: { data: number[]; up: boolean; w?: number; h?: number; fill?: boolean; stroke?: number }) {
+export function Sparkline({ data, up, w = 60, h = 30, fill = true, stroke = 1.8, stretch = false }: { data: number[]; up: boolean; w?: number; h?: number; fill?: boolean; stroke?: number; stretch?: boolean }) {
   const id = useId().replace(/:/g, '');
   const { d, area, single } = useMemo(() => {
     const values = data.filter(v => Number.isFinite(v) && v > 0);
@@ -42,7 +42,7 @@ export function Sparkline({ data, up, w = 60, h = 30, fill = true, stroke = 1.8 
   }, [data, w, h]);
   const c = up ? 'var(--up)' : 'var(--down)';
   return (
-    <svg className="spark" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+    <svg className={stretch ? 'spark stretch' : 'spark'} width={stretch ? undefined : w} height={stretch ? undefined : h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio={stretch ? 'none' : undefined} aria-hidden="true">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor={c} stopOpacity=".28" />
@@ -50,7 +50,7 @@ export function Sparkline({ data, up, w = 60, h = 30, fill = true, stroke = 1.8 
         </linearGradient>
       </defs>
       {fill && area && <path d={area} fill={`url(#${id})`} />}
-      {d && <path d={d} fill="none" stroke={c} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />}
+      {d && <path d={d} fill="none" stroke={c} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" vectorEffect={stretch ? 'non-scaling-stroke' : undefined} />}
       {single && <circle cx={single[0]} cy={single[1]} r={Math.max(1.5, stroke)} fill={c} />}
     </svg>
   );

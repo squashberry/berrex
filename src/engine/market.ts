@@ -112,6 +112,30 @@ const STORE_INDEX = 'berrex2:cc:index';
 const STORE_MAX = 10;
 const STORE_TTL = 24 * 3600 * 1000;
 
+/**
+ * Providers (Yahoo especially, for FX) return flat O=H=L=C candles, duplicate
+ * timestamps and stale padding while a market is closed. Clean them so charts
+ * and indicators see sane, continuous candles.
+ */
+export function cleanCandles(rows: Candle[], tf: TF): Candle[] {
+  const step = TF_MS[tf];
+  const out: Candle[] = [];
+  for (const r of rows) {
+    if (![r.t, r.o, r.h, r.l, r.c].every(Number.isFinite) || r.o <= 0 || r.c <= 0) continue;
+    const prev = out[out.length - 1];
+    if (prev && r.t <= prev.t) continue;
+    let o = r.o;
+    const flat = r.o === r.h && r.h === r.l && r.l === r.c;
+    // A flat candle that directly follows another one opens where that one closed.
+    if (flat && prev && r.t - prev.t <= step * 1.5) o = prev.c;
+    out.push({ t: r.t, o, h: Math.max(r.h, o, r.c), l: Math.min(r.l, o, r.c), c: r.c, v: Number.isFinite(r.v) ? r.v : 0 });
+  }
+  // Drop repeated identical flat candles at the end (closed-market padding), keeping the first.
+  const same = (a: Candle, b: Candle) => a.o === a.c && a.h === a.l && a.o === a.h && b.o === b.c && b.h === b.l && b.o === b.h && a.c === b.c;
+  while (out.length > 2 && same(out[out.length - 1], out[out.length - 2])) out.pop();
+  return out;
+}
+
 /** Last-known candles are kept on the device so a chart can paint instantly while fresh data loads. */
 function readStoredCandles(key: string): Candle[] | null {
   try {
@@ -120,7 +144,8 @@ function readStoredCandles(key: string): Candle[] | null {
     const { at, rows } = JSON.parse(raw);
     if (!Array.isArray(rows) || !rows.length || Date.now() - Number(at) > STORE_TTL) return null;
     candleFetchedAt.set(key, Number(at) || 0);
-    return rows.map((r: number[]) => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] }));
+    const cleaned = cleanCandles(rows.map((r: number[]) => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] })), (key.split('|')[1] || '15m') as TF);
+    return cleaned.length ? cleaned : null;
   } catch { return null; }
 }
 function storeCandles(key: string, rows: Candle[]) {
@@ -321,11 +346,12 @@ function updateCachedCandles(sym: string, quote: Quote) {
     if (!key.startsWith(sym + '|') || !rows.length) continue;
     const tf = key.split('|')[1] as TF;
     const ms = TF_MS[tf];
-    const bucket = Math.floor(quote.ts / ms) * ms;
     const last = rows[rows.length - 1];
-    if (bucket < last.t) continue;
-    if (bucket > last.t) {
-      rows.push({ t: bucket, o: last.c, h: quote.price, l: quote.price, c: quote.price, v: 0 });
+    if (quote.ts < last.t) continue;
+    // Align to the provider's own candle grid (anchored on the last candle), not to the epoch.
+    if (quote.ts >= last.t + ms) {
+      const bucket = last.t + Math.floor((quote.ts - last.t) / ms) * ms;
+      rows.push({ t: bucket, o: last.c, h: Math.max(last.c, quote.price), l: Math.min(last.c, quote.price), c: quote.price, v: 0 });
       if (rows.length > 400) rows.shift();
     } else {
       last.h = Math.max(last.h, quote.price);
@@ -952,7 +978,7 @@ export async function loadCandles(sym: string, tf: TF, count = 120, force = fals
   const task = (async () => {
     try {
       if (BY_SYM[sym]?.source === 'Deriv') {
-        const candles = await fetchDerivCandles(sym, tf, want);
+        const candles = cleanCandles(await fetchDerivCandles(sym, tf, want), tf);
         if (!candles.length) throw new Error('Deriv has no candle history for this index and timeframe.');
         candleCache.set(key, candles.slice(-400));
         candleFetchedAt.set(key, Date.now());
@@ -972,11 +998,11 @@ export async function loadCandles(sym: string, tf: TF, count = 120, force = fals
       if (!response.ok) throw new Error(body?.error || `Chart data returned HTTP ${response.status}`);
       const rows = Array.isArray(body) ? body : body.candles;
       if (!Array.isArray(rows)) throw new Error('The chart provider returned an invalid response.');
-      const candles = rows.map((row: any) => ({
+      const candles = cleanCandles(rows.map((row: any) => ({
         t: Number(row.t ?? row.time), o: Number(row.o ?? row.open), h: Number(row.h ?? row.high),
         l: Number(row.l ?? row.low), c: Number(row.c ?? row.close), v: Number(row.v ?? row.volume ?? 0),
       })).filter((c: Candle) => Number.isFinite(c.t) && c.t > 0 && [c.o, c.h, c.l, c.c].every(v => Number.isFinite(v) && v > 0))
-        .sort((a: Candle, b: Candle) => a.t - b.t);
+        .sort((a: Candle, b: Candle) => a.t - b.t), tf);
       if (!candles.length) throw new Error('No historical candles are available for this market and timeframe.');
       candleCache.set(key, candles.slice(-400));
       candleFetchedAt.set(key, Date.now());
