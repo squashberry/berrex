@@ -158,7 +158,7 @@ let biquoteCatalogLoading: Promise<void> | null = null;
 
 const BRX_SYM = 'BRX/USD';
 const BRX_DAY = 24 * 60 * 60 * 1000;
-const BRX_TICK_MS = 15 * 1000;
+const BRX_TICK_MS = 60 * 1000;
 
 /** Stable pseudo-random values make the same BRX market appear on every device. */
 function brxNoise(seed: number): number {
