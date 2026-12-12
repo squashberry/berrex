@@ -6,7 +6,7 @@ import { nav } from '../store/nav';
 import { auth } from '../store/auth';
 import { seedSample } from '../store/settings';
 import { toast } from '../store/toast';
-import { signIn, signUp, verifyEmail, resendCode, requestPasswordReset, confirmPasswordReset, signInWithProvider, passwordScore, type AuthUser } from '../engine/auth';
+import { signIn, signUp, verifyEmail, resendCode, requestPasswordReset, confirmPasswordReset, passwordScore, type AuthUser } from '../engine/auth';
 
 type Mode = 'signin' | 'signup';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -52,7 +52,7 @@ export function AuthView({ initial = 'signin', onDone, onBack, onGuest, locked }
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [agree, setAgree] = useState(false);
-  const [busy, setBusy] = useState<'form' | 'google' | 'apple' | null>(null);
+  const [busy, setBusy] = useState<'form' | null>(null);
   const [err, setErr] = useState('');
   const signup = mode === 'signup';
   const strong = passwordScore(pw).ok;
@@ -71,19 +71,6 @@ export function AuthView({ initial = 'signin', onDone, onBack, onGuest, locked }
     } catch (e) { setErr(msg(e)); }
     finally { setBusy(null); }
   };
-  const social = async (p: 'google' | 'apple') => {
-    if (busy) return;
-    setErr(''); setBusy(p);
-    try {
-      // Supabase redirects to the selected provider. The restored BerreX
-      // session is picked up by App after the provider redirects back.
-      await signInWithProvider(p);
-    } catch (e) {
-      setErr(msg(e));
-      setBusy(null);
-    }
-  };
-
   return (
     <div className="auth auth2">
       <header className="auth-head">
@@ -107,11 +94,6 @@ export function AuthView({ initial = 'signin', onDone, onBack, onGuest, locked }
           {err && <p className="form-err" role="alert"><Icon name="info" size={16} sw={2.4} />{err}</p>}
           <Button full size="lg" type="submit" disabled={!valid || !!busy}>{busy === 'form' ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}</Button>
         </form>
-        <div className="or"><span>or continue with</span></div>
-        <div className="social-row">
-          <button className="social-btn" disabled={!!busy} onClick={() => void social('google')}><i>G</i>{busy === 'google' ? 'Opening…' : 'Google'}</button>
-          <button className="social-btn" disabled={!!busy} onClick={() => void social('apple')}><i><Icon name="user" size={14} sw={2.6} /></i>{busy === 'apple' ? 'Opening…' : 'Apple'}</button>
-        </div>
         {onGuest && <button className="guest-btn" onClick={onGuest}>Continue as guest<small>Browse Home and charts only</small></button>}
         <p className="auth-foot">{signup ? 'Already have an account?' : 'New to BerreX?'} <button className="link-btn" onClick={() => switchMode(signup ? 'signin' : 'signup')}>{signup ? 'Sign in' : 'Create account'}</button></p>
       </div>
