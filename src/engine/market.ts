@@ -289,9 +289,25 @@ function syntheticLogMovement(sym: string, timestamp: number): number {
     0.0120 * scale * syntheticNoise(sym, timestamp, 21600000, 79) +
     0.0200 * scale * syntheticNoise(sym, timestamp, 86400000, 97);
   const regime = syntheticNoise(sym, timestamp, drift ? 45 * 60000 : 12 * 60000, 131);
-  const directional = boom ? Math.max(-0.4, regime) * 0.0022
-    : crash ? Math.min(0.4, regime) * 0.0022
-    : jump ? (Math.abs(regime) > 0.94 ? Math.sign(regime) * 0.018 : 0)
+  // Boom/Crash use sparse one-sided impulses; Jump indices use less frequent
+  // two-sided shocks. Each impulse decays across subsequent intervals instead
+  // of snapping back at the next interval boundary.
+  const spikeLevel = (intervalMs: number, threshold: number, magnitude: number, direction: number) => {
+    const current = Math.floor((timestamp - SYNTH_LAUNCH) / intervalMs);
+    let total = 0;
+    for (let age = 0; age < 24 && current - age >= 0; age++) {
+      const bucket = current - age;
+      if (brxNoise(bucket + syntheticSeed(sym) + 991) > threshold) {
+        const elapsed = timestamp - (SYNTH_LAUNCH + bucket * intervalMs);
+        total += direction * magnitude * Math.exp(-elapsed / (intervalMs * 5));
+      }
+    }
+    return total;
+  };
+  const boomCrashNumber = Number(sym.match(/(\\d+)/)?.[1] || 500);
+  const directional = boom ? spikeLevel(boomCrashNumber * 1000, 0.72, 0.018, 1)
+    : crash ? spikeLevel(boomCrashNumber * 1000, 0.72, 0.018, -1)
+    : jump ? spikeLevel(Math.max(10000, boomCrashNumber * 3000), 0.82, 0.022, regime >= 0 ? 1 : -1)
     : drift ? regime * 0.0035 : 0;
   const rangeDamping = range ? 0.45 : 1;
   const stepNoise = step ? Math.round(base / 0.00045) * 0.00045 : base;
