@@ -94,6 +94,8 @@ export function Asset({ params }: { params: { sym: string } }) {
     <div className="page-scroll with-bar">
       <PageHeader title={i.name} sub={`${sym} · ${i.cat}`} right={
         <button className={watched ? 'circle-btn on' : 'circle-btn'} onClick={() => { if (nav.requireAuth('your watchlist')) toggleWatch(sym); }} aria-label="Toggle watchlist" aria-pressed={watched}><Icon name="star" size={20} fill={watched ? 'currentColor' : 'none'} /></button>} />
+      <div className="asset-layout">
+      <div className="asset-main">
       <section className="asset-hero">
         <AssetIcon sym={sym} size={52} />
         <div className="ah-price"><small>Current price</small><b><LivePrice sym={sym} dollar={i.cat !== 'forex'} size={34} /></b></div>
@@ -101,6 +103,8 @@ export function Asset({ params }: { params: { sym: string } }) {
       </section>
 
       <PriceChart sym={sym} />
+      </div>
+      <div className="asset-side">
 
       <SectionHead title="Statistics" sub={i.simulated ? 'BerreX synthetic market data' : i.source === 'Deriv' ? 'Live prices from Deriv' : 'Live indicative quotes'} />
       <div className="stat-grid">
@@ -137,6 +141,8 @@ export function Asset({ params }: { params: { sym: string } }) {
       <div className="split-btns">
         <Button kind="soft" icon="rocket" full onClick={() => { nav.switchMode('demo'); window.setTimeout(() => nav.push('dasset', { sym }), 1350); }}>Practice in demo</Button>
         <Button kind="soft" icon="swap" full onClick={() => nav.push('compare', { a: sym })}>Compare</Button>
+      </div>
+      </div>
       </div>
       <p className="fine">{i.simulated ? 'BRX is a BerreX-only synthetic asset. Its price, historical candles and displayed volume are generated internally; they do not represent real exchange prices, trading volume or liquidity. Buy and Sell open a trade plan only. BRX is not a blockchain token or externally tradable cryptocurrency.' : i.source === 'Deriv' ? 'Live synthetic-index prices and historical candles are supplied by Deriv. BerreX provides charting and analysis only; Buy and Sell do not place orders with Deriv. Volume and spread are not supplied in this public feed.' : 'Indicative live market prices. Demo trades use virtual money. Not investment advice.'}</p>
 
