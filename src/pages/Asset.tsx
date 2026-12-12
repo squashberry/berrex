@@ -102,14 +102,14 @@ export function Asset({ params }: { params: { sym: string } }) {
 
       <PriceChart sym={sym} />
 
-      <SectionHead title="Statistics" sub={i.simulated ? 'BerreX synthetic market data' : 'Live indicative quotes'} />
+      <SectionHead title="Statistics" sub={i.simulated ? 'BerreX synthetic market data' : i.source === 'Deriv' ? 'Live prices from Deriv' : 'Live indicative quotes'} />
       <div className="stat-grid">
-        <Stat label="Day open" value={fmtPrice(sym, q.open24)} />
-        <Stat label={i.simulated ? 'Synthetic volume' : 'Volume'} value={i.simulated ? `${compact(vol)} BRX` : compact(vol)} />
-        <Stat label="Day high" value={fmtPrice(sym, q.high24)} tone="up" />
-        <Stat label="Day low" value={fmtPrice(sym, q.low24)} tone="down" />
-        <Stat label="Spread" value={`${spreadPips.toFixed(1)} ${i.cat === 'forex' ? 'pips' : 'pts'}`} />
-        <Stat label={i.simulated ? 'Market model' : i.mcap ? 'Market cap' : 'Contract'} value={i.simulated ? 'BerreX synthetic market' : i.mcap ?? `${i.lotSize.toLocaleString()} ${i.base}`} />
+        <Stat label={i.source === 'Deriv' ? 'First observed' : 'Day open'} value={fmtPrice(sym, q.open24)} />
+        <Stat label={i.source === 'Deriv' ? 'Volume' : i.simulated ? 'Synthetic volume' : 'Volume'} value={i.source === 'Deriv' ? 'Not provided' : i.simulated ? `${compact(vol)} BRX` : compact(vol)} />
+        <Stat label={i.source === 'Deriv' ? 'Observed high' : 'Day high'} value={fmtPrice(sym, q.high24)} tone="up" />
+        <Stat label={i.source === 'Deriv' ? 'Observed low' : 'Day low'} value={fmtPrice(sym, q.low24)} tone="down" />
+        <Stat label="Spread" value={i.source === 'Deriv' ? 'Not provided' : `${spreadPips.toFixed(1)} ${i.cat === 'forex' ? 'pips' : 'pts'}`} />
+        <Stat label={i.source === 'Deriv' ? 'Source' : i.simulated ? 'Market model' : i.mcap ? 'Market cap' : 'Contract'} value={i.source === 'Deriv' ? 'Deriv' : i.simulated ? 'BerreX synthetic market' : i.mcap ?? `${i.lotSize.toLocaleString()} ${i.base}`} />
       </div>
 
       <AiEntry sym={sym} />
@@ -138,7 +138,7 @@ export function Asset({ params }: { params: { sym: string } }) {
         <Button kind="soft" icon="rocket" full onClick={() => { nav.switchMode('demo'); window.setTimeout(() => nav.push('dasset', { sym }), 1350); }}>Practice in demo</Button>
         <Button kind="soft" icon="swap" full onClick={() => nav.push('compare', { a: sym })}>Compare</Button>
       </div>
-      <p className="fine">{i.simulated ? 'BRX is a BerreX-only synthetic asset. Its price, historical candles and displayed volume are generated internally; they do not represent real exchange prices, trading volume or liquidity. Buy and Sell open a trade plan only. BRX is not a blockchain token or externally tradable cryptocurrency.' : 'Indicative live market prices. Demo trades use virtual money. Not investment advice.'}</p>
+      <p className="fine">{i.simulated ? 'BRX is a BerreX-only synthetic asset. Its price, historical candles and displayed volume are generated internally; they do not represent real exchange prices, trading volume or liquidity. Buy and Sell open a trade plan only. BRX is not a blockchain token or externally tradable cryptocurrency.' : i.source === 'Deriv' ? 'Live synthetic-index prices and historical candles are supplied by Deriv. BerreX provides charting and analysis only; Buy and Sell do not place orders with Deriv. Volume and spread are not supplied in this public feed.' : 'Indicative live market prices. Demo trades use virtual money. Not investment advice.'}</p>
 
       <div className="action-bar">
         <button className="act sell" onClick={() => nav.push('trade', { sym, side: 'sell' })}><Icon name="down" size={20} sw={3} /><span>Sell<small>{fmtPrice(sym, q.bid)}</small></span></button>
