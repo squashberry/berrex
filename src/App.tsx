@@ -3,7 +3,7 @@ import { nav, useNav, type Route } from './store/nav';
 import { settings, useSettings } from './store/settings';
 import { useToasts, toast } from './store/toast';
 import { Icon, type IconName } from './lib/icons';
-import { LogoMark, Wordmark } from './ui/Logo';
+import { LogoMark, LogoLockup, Wordmark } from './ui/Logo';
 import { PAGES, SHEETS, TABS } from './registry';
 import { Splash, Welcome } from './pages/Onboarding';
 import { AuthView } from './pages/Auth';
@@ -54,11 +54,37 @@ function useHistorySync() {
       nav.back();
       window.setTimeout(() => { fromPop.current = false; }, 50);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') nav.back(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { nav.back(); return; }
+      // Desktop: "/" or Ctrl/Cmd+K opens search, unless typing in a field.
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      if (((e.key === 'k' || e.key === 'K') && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
+        const st = nav.get();
+        if (st.fx || st.sheets.some(r => !r.leaving)) return;
+        e.preventDefault(); nav.sheet('search');
+      }
+    };
     window.addEventListener('popstate', onPop);
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); };
   }, []);
+}
+
+/** Desktop sidebar footer: who is signed in, or a way to sign in. */
+function SideUser() {
+  const n = useNav();
+  const s = useSettings();
+  const guest = useIsGuest();
+  if (n.mode !== 'main') return null;
+  const name = guest ? 'Guest' : s.profile?.name || 'Trader';
+  return (
+    <button className="side-user" onClick={() => (guest ? nav.push('auth', { mode: 'signin' }) : nav.tab('profile'))} aria-label={guest ? 'Sign in' : 'Open profile'}>
+      <span className="su-av">{name.slice(0, 1).toUpperCase()}</span>
+      <span className="su-text"><b>{name}</b><small>{guest ? 'Sign in to unlock everything' : s.profile?.email || 'View profile'}</small></span>
+      <Icon name="chevR" size={16} sw={2.6} />
+    </button>
+  );
 }
 
 function TabBar() {
@@ -76,13 +102,17 @@ function TabBar() {
   );
   return (
     <nav className={`tabbar ${hidden ? 'hidden' : ''} ${n.mode}`} aria-label="Primary">
+      <div className="side-brand">{n.mode === 'demo' ? <><LogoMark size={38} /><Wordmark size={24} light /><em>DEMO</em></> : <LogoLockup size={38} wordSize={24} />}</div>
       {tabs.slice(0, mid).map(item)}
       <button className="tab-fab" onClick={() => (n.mode === 'main' ? nav.switchMode('demo') : nav.sheet('dpicker'))} aria-label={n.mode === 'main' ? 'Open Demo Arena' : 'New trade'}>
         <span className="fab-ring" />
         <span className="fab-core"><Icon name={n.mode === 'main' ? 'swap' : 'plus'} size={26} sw={2.5} />{guest && n.mode === 'main' && <i className="fab-lock"><Icon name="lock" size={10} sw={3} /></i>}</span>
         <small>{n.mode === 'main' ? 'Demo' : 'Trade'}</small>
+        <span className="fab-text"><b>{n.mode === 'main' ? 'Demo Arena' : 'New trade'}</b><small>{n.mode === 'main' ? 'Practice with $10,000' : 'Open a demo position'}</small></span>
       </button>
       {tabs.slice(mid).map(item)}
+      {n.mode === 'demo' && <button className="side-exit" onClick={() => nav.switchMode('main')}><Icon name="logout" size={18} sw={2.4} /> Exit to live app</button>}
+      <SideUser />
     </nav>
   );
 }
@@ -109,6 +139,7 @@ function SheetLayer({ r, index, total }: { r: Route; index: number; total: numbe
       <div className="backdrop" onClick={() => live && nav.closeSheet(r.key)} />
       <div className="sheet-panel" role="dialog" aria-modal="true">
         {kind !== 'dialog' && <button className="grabber" aria-label="Close" onClick={() => nav.closeSheet(r.key)} />}
+        {kind !== 'dialog' && <button className="sheet-x" aria-label="Close" onClick={() => nav.closeSheet(r.key)}><Icon name="x" size={18} sw={2.6} /></button>}
         <Suspense fallback={null}><C params={r.params ?? {}} close={() => nav.closeSheet(r.key)} /></Suspense>
       </div>
     </div>
