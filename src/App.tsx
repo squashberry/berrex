@@ -13,6 +13,7 @@ import { clock } from './lib/fmt';
 import { syncGiftCardSubscription } from './engine/plans';
 import { startProPlusWorkspaceSync } from './engine/workspace';
 import { AdPopup } from './ui/AdPopup';
+import { NagScheduler } from './ui/NagPopups';
 
 function useTheme() {
   const { theme } = useSettings();
@@ -202,6 +203,7 @@ function Main() {
       {n.sheets.map((r, i) => <SheetLayer key={r.key} r={r} index={i} total={n.sheets.length} />)}
       <Tips />
       <AdPopup />
+      <NagScheduler />
     </>
   );
 }

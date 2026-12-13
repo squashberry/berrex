@@ -443,3 +443,22 @@
 .pc-chart.down .pc-dot::after { color: var(--down); }
 @keyframes pcPing { 0% { transform: scale(.6); opacity: .7; } 100% { transform: scale(2.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pc-dot::after { animation: none; } }
+
+/* Install and notification reminder popups */
+.nag { gap: 10px; }
+.nag-hero { position: relative; display: grid; place-items: center; width: 112px; height: 112px; margin-bottom: 2px; }
+.nag-hero > i { position: absolute; inset: 14px; border-radius: 34px; border: 2px solid var(--y2); opacity: 0; animation: nagRing 2.8s ease-out infinite; }
+.nag-hero > i:nth-child(2) { animation-delay: .9s; } .nag-hero > i:nth-child(3) { animation-delay: 1.8s; }
+.nag-logo { position: relative; display: grid; place-items: center; width: 92px; height: 92px; border-radius: 30px; background: var(--card); box-shadow: 0 16px 30px -14px rgba(255, 180, 0, .75), 0 0 0 1px var(--line); animation: nagFloat 3.2s ease-in-out infinite; }
+.nag-badge { position: absolute; right: 2px; bottom: 6px; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: #111; color: var(--y); box-shadow: 0 0 0 4px var(--card); }
+.nag-hero.notify .nag-badge svg { transform-origin: 50% 12%; animation: nagBell 2.4s ease-in-out infinite; }
+.nag-hero.install .nag-badge svg { animation: nagLift 1.8s ease-in-out infinite; }
+.nag-steps { width: 100%; display: grid; gap: 8px; list-style: none; padding: 0; margin: 2px 0 2px; }
+.nag-steps li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; background: var(--bg); font-size: 13.5px; font-weight: 700; text-align: left; }
+.nag-steps li b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--gloss); color: #111; font-size: 13px; }
+.nag-steps li span { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; } .nag-steps em { font-style: normal; font-weight: 800; }
+@keyframes nagRing { 0% { transform: scale(.85); opacity: .6; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes nagFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes nagBell { 0%, 55%, 100% { transform: rotate(0); } 62% { transform: rotate(16deg); } 70% { transform: rotate(-14deg); } 78% { transform: rotate(10deg); } 86% { transform: rotate(-6deg); } }
+@keyframes nagLift { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .nag-hero > i, .nag-logo, .nag-badge svg { animation: none !important; } }

@@ -8,6 +8,7 @@ import { Asset } from './pages/Asset';
 import { TradePlan } from './pages/TradePlan';
 import { News, Calendar, Learn, Lesson, ToolsHub, RiskCalc, Heatmap, AlertsPage, Compare } from './pages/Discover';
 import { Plans, SubscribeSheet, CurrencySheet } from './pages/Plans';
+import { InstallDialog, NotifyDialog } from './ui/NagPopups';
 import { AuthPage, VerifySheet, ForgotSheet, AuthGateDialog } from './pages/Auth';
 import { ChartPage, IndicatorsSheet, ChartSettingsSheet } from './pages/ChartPage';
 import { Analyse, AnalysePicker, AiInfoSheet, AiLimitDialog } from './pages/Analyse';
@@ -36,6 +37,8 @@ export const SHEETS: Record<string, { C: SheetC; kind?: 'sheet' | 'dialog' | 'fu
   success: { C: SuccessDialog, kind: 'dialog' },
   ailimit: { C: AiLimitDialog as any, kind: 'dialog' },
   authgate: { C: AuthGateDialog as any, kind: 'dialog' },
+  installapp: { C: InstallDialog as any, kind: 'dialog' },
+  notifyme: { C: NotifyDialog as any, kind: 'dialog' },
   verify: { C: VerifySheet as any },
   forgot: { C: ForgotSheet as any },
   tip: { C: TipDialog, kind: 'dialog' },

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/plus-jakarta-sans';
+import './engine/pwa';
 import './styles.css';
 import './pages.css';
 import './desktop.css';
