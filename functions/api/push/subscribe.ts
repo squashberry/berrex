@@ -1,5 +1,5 @@
 import { ensurePushTable } from '../../_shared/berrex-push';
-type D1Statement = { bind(...values:unknown[]):D1Statement; run():Promise<unknown> };
+type D1Statement = { bind(...values:unknown[]):D1Statement; run():Promise<unknown>; all<T=Record<string,unknown>>():Promise<{results:T[]}> };
 type D1Database = { prepare(sql:string):D1Statement };
 type Env = { BERREX_AUTH_DB?:D1Database };
 function allowedOrigin(request:Request) { const origin=request.headers.get('Origin')||''; try { const u=new URL(origin); return u.protocol==='https:'&&(u.hostname==='berrex.pages.dev'||u.hostname.endsWith('.berrex.pages.dev')); } catch { return false; } }
