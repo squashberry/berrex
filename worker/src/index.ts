@@ -291,6 +291,41 @@ function quoteFromChart(sym, result) {
     source: "Yahoo Finance", providerSymbol: meta.symbol || ""
   };
 }
+
+/**
+ * Gold-API provides a timestamped XAU/USD spot reference updated about every
+ * 30 seconds. Its free endpoint has no bid/ask, so BerreX uses a disclosed
+ * conservative indicative spread based on the instrument's configured 3-pip
+ * reference ($0.30 total at $0.10/pip). It is not a broker executable quote.
+ */
+async function goldSpotQuote(futuresResult) {
+  const response = await cachedFetch("https://api.gold-api.com/price/XAU", 20);
+  if (!response.ok) throw new Error("Gold spot provider returned HTTP " + response.status);
+  const body = await response.json();
+  const price = number(body && body.price);
+  const ts = Date.parse(String(body && body.updatedAt || ""));
+  const age = Date.now() - ts;
+  if (!price || price <= 0 || !Number.isFinite(ts) || age < -60000 || age > 2 * 60000) {
+    throw new Error("Gold spot provider returned an invalid or stale XAU/USD quote");
+  }
+  let base = null;
+  if (futuresResult) {
+    try { base = quoteFromChart("XAU/USD", futuresResult); } catch (_) { base = null; }
+  }
+  const scale = base && base.price > 0 ? price / base.price : 1;
+  const spread = 0.30;
+  return {
+    sym: "XAU/USD", price,
+    bid: price - spread / 2, ask: price + spread / 2,
+    open24: base ? base.open24 * scale : price,
+    change: base ? (price / (base.open24 * scale) - 1) * 100 : 0,
+    high24: base ? base.high24 * scale : price,
+    low24: base ? base.low24 * scale : price,
+    spark: base ? base.spark.map(value => value * scale) : [price],
+    ts, source: "Gold-API spot (estimated $0.30 spread)",
+    providerSymbol: "XAU"
+  };
+}
 async function quotesHandler(url, origin, ctx) {
   const raw = url.searchParams.get("symbols");
   let requested = raw
@@ -328,6 +363,25 @@ async function quotesHandler(url, origin, ctx) {
   const entries = requested.map(sym => [sym, MARKET_SYMBOLS[sym]]);
   const rows = await mapLimit(entries, 5, async ([sym, ticker]) => {
     try {
+      if (sym === "XAU/USD") {
+        const [spot, futures] = await Promise.allSettled([
+          goldSpotQuote(null),
+          yahooChart(ticker, "5d", "5m")
+        ]);
+        if (spot.status === "fulfilled") {
+          // Reuse futures-derived 24h context when available, but always use
+          // the timestamped spot price for the live XAU/USD quote.
+          if (futures.status === "fulfilled") {
+            const enriched = await goldSpotQuote(futures.value);
+            return { quote: enriched };
+          }
+          return { quote: spot.value };
+        }
+        if (futures.status === "fulfilled") {
+          return { quote: quoteFromChart(sym, futures.value) };
+        }
+        throw new Error("Gold spot and futures feeds unavailable: " + String(spot.reason || futures.reason));
+      }
       const result = await yahooChart(ticker, "5d", "5m");
       return { quote: quoteFromChart(sym, result) };
     } catch (error) {
