@@ -21,6 +21,7 @@
     "composite": true
   },
   "include": [
-    "functions/**/*.ts"
+    "functions/**/*.ts",
+    "src/engine/**/*.ts"
   ]
 }
