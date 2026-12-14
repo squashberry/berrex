@@ -76,7 +76,7 @@ export function Profile() {
       <h3 className="group-title">Preferences</h3>
       <div className="card group">
         <Row icon="sparkle" title="Tips & suggestions" sub="Occasional helpful pop-ups" right={<Toggle on={s.tips} onChange={v => settings.set({ tips: v })} label="Tips" />} />
-        <Row icon="ext" title="Broker website" sub="Where trade plans continue" onClick={() => window.open(s.brokerUrl, '_blank', 'noopener,noreferrer')} />
+        <Row icon="ext" title="Join Exness" sub="Open an account with my invite link" onClick={() => window.open('https://one.exnessonelink.com/a/dddgtj4ils?source=app', '_blank', 'noopener,noreferrer')} />
       </div>
 
       <h3 className="group-title">About</h3>
