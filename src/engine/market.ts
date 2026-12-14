@@ -14,7 +14,7 @@ export type Quote = {
   dir: 1 | -1 | 0;
   ts: number;
   live: boolean;
-  provider?: 'Yahoo Finance' | 'Biquote' | 'Deriv' | 'BerreX synthetic';
+  provider?: string;
 };
 export type MarketStatus = 'loading' | 'live' | 'error';
 export type Market = {
