@@ -75,7 +75,16 @@ export type AnalysisEvidence = {
 const TF_MS: Record<EngineTF, number> = {
   '15m': 15 * 60_000, '1h': 60 * 60_000, '4h': 4 * 60 * 60_000, '1d': 24 * 60 * 60_000,
 };
-const roundTo = (v: number, d: number) => Number(v.toFixed(Math.max(0, Math.min(10, d))));
+const safeDigits = (d: number) => Math.max(0, Math.min(10, Math.trunc(d)));
+const roundTo = (v: number, d: number) => Number(v.toFixed(safeDigits(d)));
+const roundDown = (v: number, d: number) => {
+  const scale = 10 ** safeDigits(d);
+  return Math.floor(v * scale + 1e-8) / scale;
+};
+const roundUp = (v: number, d: number) => {
+  const scale = 10 ** safeDigits(d);
+  return Math.ceil(v * scale - 1e-8) / scale;
+};
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const mean = (v: number[]) => v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
 const tail = <T,>(v: T[]) => v[v.length - 1];
@@ -415,8 +424,10 @@ function createPlan(args: {
   const reward = Math.abs(takeProfit - entry);
   const digits = instrument.digits;
   const roundedEntry = roundTo(entry, digits);
-  const roundedStop = roundTo(stopLoss, digits);
-  const roundedTarget = roundTo(takeProfit, digits);
+  // Round protective prices away from nearby structure, never toward a
+  // support/resistance boundary where a tick of rounding could invalidate it.
+  const roundedStop = side === 'buy' ? roundDown(stopLoss, digits) : roundUp(stopLoss, digits);
+  const roundedTarget = side === 'buy' ? roundDown(takeProfit, digits) : roundUp(takeProfit, digits);
   const roundedRisk = Math.abs(roundedEntry - roundedStop);
   const roundedReward = Math.abs(roundedTarget - roundedEntry);
   const rr = roundedRisk > 0 ? roundedReward / roundedRisk : 0;
