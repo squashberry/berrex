@@ -421,8 +421,12 @@ function createPlan(args: {
   const roundedReward = Math.abs(roundedTarget - roundedEntry);
   const rr = roundedRisk > 0 ? roundedReward / roundedRisk : 0;
   const roundedRiskAtr = atrValue > 0 ? roundedRisk / atrValue : Infinity;
-  const higherConflict = higher.some(x => x.relation === 'higher' && x.bias !== 'neutral' &&
-    x.bias !== (side === 'buy' ? 'bullish' : 'bearish'));
+  // A higher-timeframe disagreement is a quality penalty by default, not an
+  // automatic veto. Only a clearly strong opposing trend (ADX >= 24) blocks
+  // the lower-timeframe setup; the opposing evidence still affects the score.
+  const opposingHigherBias = side === 'buy' ? 'bearish' : 'bullish';
+  const higherConflict = higher.some(x => x.relation === 'higher' &&
+    x.bias === opposingHigherBias && x.trend === opposingHigherBias && x.adx >= 24);
   const opposingDominant = opposingScore > directionScore - 2;
   let reason = 'The setup passed the deterministic structure and risk filters.';
   if (!ready) reason = 'Market data failed freshness or completeness checks.';
@@ -544,8 +548,13 @@ export function buildAnalysisEvidence(args: {
   const net = bullish - bearish;
   const higherPresent = higher.length > 0;
   const timeframeAligned = !higherPresent || (bullishHigher > 0 && bearishHigher === 0) || (bearishHigher > 0 && bullishHigher === 0);
+  const dominantBias = bullish >= bearish ? 'bullish' : 'bearish';
+  const opposingHigher = higher.some(x => x.relation === 'higher' && x.bias === (dominantBias === 'bullish' ? 'bearish' : 'bullish'));
+  const strongOpposingHigher = higher.some(x => x.relation === 'higher' &&
+    x.bias === (dominantBias === 'bullish' ? 'bearish' : 'bullish') && x.trend === x.bias && x.adx >= 24);
   const quality = clamp(Math.round(45 + Math.max(bullish, bearish) * 7 + Math.abs(net) * 2 +
-    Math.min(12, Math.max(0, adxValue - 15) * 0.45) + (timeframeAligned && higherPresent ? 5 : 0)), 0, 95);
+    Math.min(12, Math.max(0, adxValue - 15) * 0.45) + (timeframeAligned && higherPresent ? 5 : 0) -
+    (opposingHigher ? 6 : 0) - (strongOpposingHigher ? 4 : 0)), 0, 95);
 
   const spread = quote.ask - quote.bid;
   const spreadAtr = atrSafe > 0 ? spread / atrSafe : null;
