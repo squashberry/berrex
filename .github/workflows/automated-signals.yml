@@ -1,0 +1,45 @@
+name: BerreX automated signal engine
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: berrex-automated-signals
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Request a short-lived GitHub OIDC token
+        id: scan
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const token = await core.getIDToken('berrex-signal-scan');
+            const response = await fetch('https://berrex.pages.dev/api/signal-scan', {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: 'application/json'
+              }
+            });
+            const body = await response.json().catch(() => ({}));
+            core.info(JSON.stringify(body, null, 2));
+            if (!response.ok) {
+              throw new Error(`BerreX signal scan failed: HTTP ${response.status} ${body.error || ''} ${body.message || ''}`);
+            }
+            if (body.skipped === 'rate_limited') {
+              core.notice('Another scan ran recently; this scheduled run was safely skipped.');
+            } else if (!body.ok) {
+              throw new Error('BerreX returned an unsuccessful scan response.');
+            } else {
+              core.notice(`Scanned ${body.symbols} instruments; new signal outcomes: ${JSON.stringify(body.results || [])}`);
+            }
