@@ -1,6 +1,12 @@
 name: BerreX automated signal engine
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/automated-signals.yml'
+      - 'functions/api/signal-scan.ts'
+      - 'functions/_shared/berrex-push.ts'
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
