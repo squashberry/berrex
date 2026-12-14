@@ -1,0 +1,4 @@
+type D1Statement = { bind(...values:unknown[]):D1Statement; run():Promise<unknown> };
+type D1Database = { prepare(sql:string):D1Statement };
+type Env = { BERREX_AUTH_DB?:D1Database };
+export async function onRequest({request,env}:{request:Request;env:Env}) { if(request.method!=='POST') return Response.json({error:'METHOD_NOT_ALLOWED'},{status:405}); if(!env.BERREX_AUTH_DB) return Response.json({error:'PUSH_STORAGE_UNAVAILABLE'},{status:503}); try { const body=await request.json() as any; const endpoint=String(body?.endpoint||''); if(!endpoint.startsWith('https://')||endpoint.length>2048) return Response.json({error:'INVALID_ENDPOINT'},{status:400}); await env.BERREX_AUTH_DB.prepare('DELETE FROM berrex_push_subscriptions WHERE endpoint=?1').bind(endpoint).run(); return Response.json({ok:true}); } catch { return Response.json({error:'PUSH_UNSUBSCRIBE_FAILED'},{status:500}); } }
