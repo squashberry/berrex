@@ -111,3 +111,9 @@ export async function enableNotifications(): Promise<PwaState['notify']> {
   emit();
   return result as PwaState['notify'];
 }
+
+// Re-register an existing permission after the service worker becomes ready.
+// This also repairs devices that granted permission before the push backend was connected.
+if (typeof window !== 'undefined' && typeof Notification !== 'undefined' && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.ready.then(reg => subscribeForPush(reg)).catch(error => console.warn('BerreX push re-registration pending', error));
+}
