@@ -22,6 +22,8 @@
   },
   "include": [
     "functions/**/*.ts",
-    "src/engine/**/*.ts"
+    "src/engine/analysis-engine.ts",
+    "src/engine/market.ts",
+    "src/engine/instruments.ts"
   ]
 }
