@@ -118,11 +118,16 @@ export function NotifyDialog({ close }: { params?: any; close: () => void }) {
 
   const enable = async () => {
     setBusy(true);
-    const res = await enableNotifications();
-    setBusy(false);
-    if (res === 'granted') toast.push({ title: 'Notifications are on', body: 'Price alerts and signals will reach you here.', tone: 'ok', icon: 'bell' });
-    else if (res === 'denied') toast.push({ title: 'Notifications are blocked', body: 'You can allow them later in your browser’s site settings.', tone: 'bad', icon: 'bell' });
-    close();
+    try {
+      const res = await enableNotifications();
+      if (res === 'granted') toast.push({ title: 'Notifications are on', body: 'Automated market signals and important event alerts can reach this device.', tone: 'ok', icon: 'bell' });
+      else if (res === 'denied') toast.push({ title: 'Notifications are blocked', body: 'You can allow them later in your browser’s site settings.', tone: 'bad', icon: 'bell' });
+    } catch (error) {
+      toast.push({ title: 'Signal alerts could not be registered', body: error instanceof Error ? error.message : 'Please try again after refreshing BerreX.', tone: 'bad', icon: 'bell' });
+    } finally {
+      setBusy(false);
+      close();
+    }
   };
 
   return (
