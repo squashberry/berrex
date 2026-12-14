@@ -136,9 +136,9 @@ export function NotifyDialog({ close }: { params?: any; close: () => void }) {
       <h2>Turn on notifications</h2>
       <p>Know the moment the market moves, even when BerreX is closed.</p>
       <div className="gate-perks">
-        <span><Icon name="check" size={14} sw={3} /> Price alerts the second they trigger</span>
-        <span><Icon name="check" size={14} sw={3} /> High-strength AI signals</span>
-        <span><Icon name="check" size={14} sw={3} /> Breaking market news and events</span>
+        <span><Icon name="check" size={14} sw={3} /> Automatic BUY/SELL signals when a setup passes validation</span>
+        <span><Icon name="check" size={14} sw={3} /> Entry, stop-loss, target and signal-expiry updates</span>
+        <span><Icon name="check" size={14} sw={3} /> CPI, NFP, FOMC and other high-impact event checks</span>
       </div>
       <Button full size="lg" icon="bell" disabled={busy} onClick={enable}>{busy ? 'Waiting for your answer…' : 'Enable notifications'}</Button>
       <button className="al-later" onClick={close}>Not now</button>
