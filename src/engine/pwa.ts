@@ -84,7 +84,17 @@ export async function promptInstall(): Promise<boolean> {
  * Example: const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: VAPID_PUBLIC_KEY });
  *          await fetch('/api/push/subscribe', { method: 'POST', body: JSON.stringify(sub) });
  */
-async function subscribeForPush(_reg: ServiceWorkerRegistration): Promise<void> { /* not connected yet */ }
+function decodeApplicationKey(value: string): Uint8Array { const base64=value.replace(/-/g,'+').replace(/_/g,'/'); const raw=atob(base64+'='.repeat((4-base64.length%4)%4)); return Uint8Array.from(raw,c=>c.charCodeAt(0)); }
+async function subscribeForPush(reg: ServiceWorkerRegistration): Promise<void> {
+  const configResponse=await fetch('/api/push/config',{headers:{Accept:'application/json'},cache:'no-store'});
+  if(!configResponse.ok) throw new Error('BerreX push configuration is unavailable.');
+  const config=await configResponse.json() as {publicKey?:string|null};
+  if(!config.publicKey) throw new Error('BerreX push notifications are not configured yet.');
+  let subscription=await reg.pushManager.getSubscription();
+  if(!subscription) subscription=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeApplicationKey(config.publicKey) as BufferSource});
+  const response=await fetch('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(subscription.toJSON())});
+  if(!response.ok) throw new Error('BerreX could not register this device for signal notifications.');
+}
 
 /** Asks for notification permission. Returns the resulting permission. */
 export async function enableNotifications(): Promise<PwaState['notify']> {
@@ -95,8 +105,8 @@ export async function enableNotifications(): Promise<PwaState['notify']> {
     try {
       const reg = await navigator.serviceWorker.ready;
       await subscribeForPush(reg);
-      await reg.showNotification('Notifications are on', { body: 'You will get price alerts and high-strength signals here.', icon: `${import.meta.env.BASE_URL}icon-192.png`, badge: `${import.meta.env.BASE_URL}icon-192.png`, tag: 'berrex-welcome' });
-    } catch { /* showing the welcome message is optional */ }
+      await reg.showNotification('BerreX notifications are on', { body: 'Automated market signals and important market updates can now reach this device.', icon: `${import.meta.env.BASE_URL}icon-192.png`, badge: `${import.meta.env.BASE_URL}icon-192.png`, tag: 'berrex-welcome' });
+    } catch (error) { console.error('BerreX push registration failed', error); throw error; }
   }
   emit();
   return result as PwaState['notify'];
