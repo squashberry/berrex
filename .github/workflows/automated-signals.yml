@@ -30,8 +30,6 @@ jobs:
         with:
           script: |
             const token = await core.getIDToken('berrex-signal-scan');
-            const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
-            core.info(JSON.stringify({ iss: claims.iss, aud: claims.aud, repository: claims.repository, ref: claims.ref, workflow_ref: claims.workflow_ref, exp: claims.exp, nbf: claims.nbf }));
             const response = await fetch('https://berrex.pages.dev/api/signal-scan', {
               method: 'POST',
               headers: {
