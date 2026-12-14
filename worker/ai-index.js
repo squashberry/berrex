@@ -264,6 +264,16 @@ function validateExecutionPlan(plan, side, evidence) {
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    if (!env.SIGNAL_SCAN_SECRET) return;
+    ctx.waitUntil(fetch("https://berrex.pages.dev/api/signal-scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-berrex-scan-secret": env.SIGNAL_SCAN_SECRET },
+      body: JSON.stringify({ scheduledAt: controller.scheduledTime })
+    }).then(async response => {
+      if (!response.ok) console.error("BerreX scheduled signal scan failed", response.status, (await response.text()).slice(0, 500));
+    }).catch(error => console.error("BerreX scheduled signal scan error", String(error))));
+  },
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     const url = new URL(request.url);
