@@ -106,7 +106,7 @@ export async function enableNotifications(): Promise<PwaState['notify']> {
       const reg = await navigator.serviceWorker.ready;
       await subscribeForPush(reg);
       await reg.showNotification('BerreX notifications are on', { body: 'Automated market signals and important market updates can now reach this device.', icon: `${import.meta.env.BASE_URL}icon-192.png`, badge: `${import.meta.env.BASE_URL}icon-192.png`, tag: 'berrex-welcome' });
-    } catch (error) { console.error('BerreX push registration failed', error); throw error; }
+    } catch (error) { console.error('BerreX push registration failed', error); emit(); throw error; }
   }
   emit();
   return result as PwaState['notify'];
